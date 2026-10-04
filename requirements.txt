@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+pydantic
+pandas
+numpy
+scikit-learn
+imbalanced-learn
+xgboost
+networkx
+shap
+python-dotenv
+httpx
+pytest

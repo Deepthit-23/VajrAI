@@ -1,0 +1,136 @@
+# AI-Based Financial Fraud Detection System
+
+An academic mini project that scores every financial transaction with a
+**Dynamic Risk Score**, explains *why* it was flagged, and gives analysts a
+dashboard to review alerts and send feedback for retraining.
+
+## How it works
+
+Each transaction gets four component scores (each 0–100):
+
+| Score | Source                     | Weight |
+|-------|----------------------------|--------|
+| **M** | XGBoost fraud probability  | 0.40   |
+| **B** | Isolation Forest anomaly   | 0.25   |
+| **S** | Sequence / velocity score  | 0.20   |
+| **G** | NetworkX graph score       | 0.15   |
+
+```
+R = 0.40*M + 0.25*B + 0.20*S + 0.15*G
+```
+
+| Level    | Range        | Action            |
+|----------|--------------|-------------------|
+| Low      | 0 – 30       | Auto-approve      |
+| Medium   | >30 – 60     | OTP verification  |
+| High     | >60 – 85     | Analyst review    |
+| Critical | >85 – 100    | Freeze account    |
+
+**SHAP** finds the top features behind each score, and a free-tier **LLM**
+(Groq or Gemini) turns them into a short plain-English summary.
+
+## Architecture
+
+```
+ React + Tailwind dashboard  (frontend/)
+            │  HTTP (Axios)
+            ▼
+ FastAPI backend  (backend/app/)
+   POST /api/v1/predict-fraud
+            │
+            ├─► ml/features.py      transform_raw_transaction()   → features
+            ├─► ml/models.py        evaluate_scores()             → M, B, S, G
+            │      └─ ml/graph_engine.py                          → G
+            ├─► ml/risk.py          compute_risk_score()          → R, level, action
+            └─► ml/explain.py       explain()                     → SHAP drivers + summary
+            │
+            ▼
+ SQLite (fraud.db): predictions + analyst feedback
+            │
+            ▼
+ scripts/retrain.py  → retrains models with analyst labels
+```
+
+> All ML functions are currently **stubs** returning realistic mock data, so
+> the full pipeline runs end to end before any real model is trained.
+> Search for `TODO` to find what each role needs to implement.
+
+## Project structure
+
+```
+backend/app/     FastAPI app, schemas, SQLite, routers
+ml/              features, preprocessing, models, graph, risk, explain, train
+scripts/         retraining script
+data/            raw/ and processed/ datasets (not committed)
+models/          trained model files (not committed)
+notebooks/       exploration notebooks
+tests/           contract tests + API tests
+docs/            API documentation
+frontend/        React + Vite + Tailwind dashboard
+```
+
+## Setup
+
+Requirements: Python 3.10+ and Node.js 18+.
+
+```bash
+# 1. Python environment (from the project root)
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+pip install -r requirements.txt
+
+# 2. Environment variables
+copy .env.example .env          # Windows  (cp on macOS / Linux)
+# then add your GROQ_API_KEY or GEMINI_API_KEY
+
+# 3. Start the backend  →  http://localhost:8000/docs
+uvicorn backend.app.main:app --reload
+
+# 4. Run the tests
+pytest
+
+# 5. Start the frontend (in a second terminal)  →  http://localhost:5173
+cd frontend
+npm install
+npm run dev
+```
+
+If the backend is not running, the dashboard falls back to
+`frontend/src/mock/sampleAlerts.json`.
+
+## Role ownership
+
+| Role      | Owns                                                                 |
+|-----------|----------------------------------------------------------------------|
+| Team Lead | `backend/` (API, schemas, database), integration, `tests/test_api.py`, `docs/` |
+| Member 1  | `ml/features.py`, `ml/preprocessing.py`, data pipeline in `data/`    |
+| Member 2  | `ml/models.py`, `ml/graph_engine.py`, `ml/train.py`, `models/`       |
+| Member 3  | `ml/risk.py`, `ml/explain.py` (SHAP + LLM summary)                   |
+| Shared    | `frontend/` dashboard, `scripts/retrain.py`, `tests/test_contracts.py` |
+
+### Module contracts
+
+Do not change these signatures or return keys without telling the team —
+`tests/test_contracts.py` checks them.
+
+| Function                                     | Returns                                |
+|----------------------------------------------|----------------------------------------|
+| `transform_raw_transaction(raw_dict) -> dict` | flat feature dict                      |
+| `evaluate_scores(feature_dict) -> dict`      | `{"M", "B", "S", "G"}` (floats 0–100)  |
+| `compute_risk_score(scores) -> dict`         | `{"R", "level", "action"}`             |
+| `explain(feature_dict, scores) -> dict`      | `{"top_drivers", "summary"}`           |
+
+## Branch naming
+
+Work on one branch per module, named `feature/<module>`, for example:
+
+- `feature/features`
+- `feature/models`
+- `feature/graph-engine`
+- `feature/risk`
+- `feature/explain`
+- `feature/api`
+- `feature/dashboard`
+
+Open a pull request into `main` and make sure `pytest` passes before merging.
