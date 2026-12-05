@@ -12,7 +12,7 @@ from ml.graph_engine import compute_graph_score
 
 def _to_100(value: float) -> float:
     """Clamp to 0-100 and round to 2 decimals."""
-    return round(max(0.0, min(100.0, value)), 2)
+    return float(round(max(0.0, min(100.0, float(value))), 2))
 
 
 def evaluate_scores(feature_dict: dict) -> dict:

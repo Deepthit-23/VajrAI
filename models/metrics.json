@@ -1,0 +1,31 @@
+{
+  "xgboost": {
+    "pr_auc": 0.921478741656651,
+    "precision": 0.8792599805258033,
+    "recall": 0.8419580419580419,
+    "f1": 0.860204810669207,
+    "threshold": 0.5722543001174927,
+    "confusion_matrix": [
+      [
+        553326,
+        248
+      ],
+      [
+        339,
+        1806
+      ]
+    ]
+  },
+  "isolation_forest": {
+    "pr_auc": 0.17213660834511824,
+    "lo": 0.38316340804686555,
+    "hi": 0.5800296833039397
+  },
+  "sequence": {
+    "pr_auc": 0.062133180573425345
+  },
+  "graph": {
+    "pr_auc": 0.003774322445932291
+  },
+  "note": "Sparkov is synthetic - very high XGBoost scores are expected; Isolation Forest is intentionally weaker. Graph uses simulated device_id as Sparkov has no device/IP."
+}
