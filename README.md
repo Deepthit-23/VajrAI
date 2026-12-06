@@ -66,6 +66,32 @@ review. The first version (0.40/0.25/0.20/0.15, no overrides) reached only
 > the full pipeline runs end to end before any real model is trained.
 > Search for `TODO` to find what each role needs to implement.
 
+## Limitations
+
+Know these for the demo and the viva:
+
+- **Synthetic dataset.** The models are trained on Sparkov, a simulated credit
+  card dataset. Very high XGBoost scores (test PR-AUC 0.92) are partly because
+  simulated fraud follows simple patterns.
+- **Amounts are in US dollars.** Sparkov is in USD, so the API and dashboard
+  use USD. An amount typed in rupees would look like a huge purchase.
+- **The category drives the score.** The model learned Sparkov's patterns:
+  the same $300 at 3 PM scores about 99% fraud as `grocery_pos` and about 0%
+  as `shopping_net`. That is why `merchant_category` is required.
+- **The graph score G is weak here.** Every Sparkov receiver is a merchant and
+  fraud comes from stolen cards, so receiver-network signals are close to
+  random on this data (validation PR-AUC 0.007 vs 0.006 for random). G is
+  computed from the live network and has only 5% weight. The first version
+  used a simulated device graph that never matched live accounts.
+- **Velocity alone does not raise the level.** Six payments in ten minutes
+  raise S from 3 to 56, but if the model (M) sees nothing unusual the
+  transaction stays Low: S separates fraud weakly on this data (PR-AUC 0.10).
+- **About 11% of frauds stay Low.** The model gives them a low M, and no
+  combination of the scores can fix that; it needs a better model or more
+  features.
+- **A customer's first transaction** gets a fairly high anomaly score B,
+  because "no earlier transaction" is filled with a 30-day gap.
+
 ## Project structure
 
 ```
