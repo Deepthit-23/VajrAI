@@ -101,13 +101,16 @@ If the backend is not running, the dashboard falls back to
 
 ## Role ownership
 
-| Role      | Owns                                                                 |
-|-----------|----------------------------------------------------------------------|
-| Team Lead | `backend/` (API, schemas, database), integration, `tests/test_api.py`, `docs/` |
-| Member 1  | `ml/features.py`, `ml/preprocessing.py`, data pipeline in `data/`    |
-| Member 2  | `ml/models.py`, `ml/graph_engine.py`, `ml/train.py`, `models/`       |
-| Member 3  | `ml/risk.py`, `ml/explain.py` (SHAP + LLM summary)                   |
-| Shared    | `frontend/` dashboard, `scripts/retrain.py`, `tests/test_contracts.py` |
+| Person | GitHub | Role | Owns |
+|--------|--------|------|------|
+| Deepthi (Team Lead) | [@Deepthit-23](https://github.com/Deepthit-23) | Backend & integration | `backend/` (API, schemas, database), graph endpoint, `scripts/retrain.py`, `tests/`, `docs/`, PR reviews |
+| Sneha | [@Sneham-06](https://github.com/Sneham-06) | Models (done) | `ml/models.py`, `ml/graph_engine.py`, `ml/train.py`, `models/`, reviews ML pull requests |
+| Ananya | [@ananyaprabhu378](https://github.com/ananyaprabhu378) | Live features & dashboard | `ml/features.py` (live features from account history), frontend transaction form, alerts filters and polish |
+| Dhakshayani | [@Gurram-Dhakshayani](https://github.com/Gurram-Dhakshayani) | Explainability & visuals | `ml/explain.py` (SHAP + LLM summary), `ml/risk.py`, frontend SHAP chart and network graph |
+
+Code comments that say `TODO (Member 1)` belong to Ananya, and
+`TODO (Member 3)` to Dhakshayani. `TODO (Member 2)` items that are left
+over now belong to Deepthi.
 
 ### Module contracts
 
