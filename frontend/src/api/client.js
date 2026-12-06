@@ -21,4 +21,9 @@ export const sendFeedback = (transactionId, label, analystNote = null) =>
     })
     .then((res) => res.data);
 
+export const getGraph = (accountId, depth = 1) =>
+  client
+    .get(`/graph/${encodeURIComponent(accountId)}`, { params: { depth } })
+    .then((res) => res.data);
+
 export default client;

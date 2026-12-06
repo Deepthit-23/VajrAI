@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.database import init_db
-from backend.app.routers import alerts, feedback, predict
+from backend.app.routers import alerts, feedback, graph, predict
 
 
 @asynccontextmanager
@@ -42,6 +42,7 @@ API_PREFIX = "/api/v1"
 app.include_router(predict.router, prefix=API_PREFIX, tags=["predict"])
 app.include_router(alerts.router, prefix=API_PREFIX, tags=["alerts"])
 app.include_router(feedback.router, prefix=API_PREFIX, tags=["feedback"])
+app.include_router(graph.router, prefix=API_PREFIX, tags=["graph"])
 
 
 @app.get("/")
