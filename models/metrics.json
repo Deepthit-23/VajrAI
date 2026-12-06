@@ -27,5 +27,54 @@
   "graph": {
     "pr_auc": 0.003774322445932291
   },
-  "note": "Sparkov is synthetic - very high XGBoost scores are expected; Isolation Forest is intentionally weaker. Graph uses simulated device_id as Sparkov has no device/IP."
+  "note": "Sparkov is synthetic - very high XGBoost scores are expected; Isolation Forest is intentionally weaker. Graph uses simulated device_id as Sparkov has no device/IP.",
+  "risk_bands": {
+    "chosen_option": "reweighted + override M>=90 & (B>=80 | S>=40)",
+    "weights": {
+      "M": 0.6,
+      "B": 0.2,
+      "S": 0.15,
+      "G": 0.05
+    },
+    "override": {
+      "high_if_m_at_least": 57.23,
+      "critical_if": {
+        "m_at_least": 90,
+        "b_at_least": 80,
+        "s_at_least": 40
+      }
+    },
+    "chosen_on": "validation split (last 15% of fraudTrain.csv by time)",
+    "validation": {
+      "fraud_high_plus": 0.8773168578993822,
+      "fraud_critical": 0.32215357458075905,
+      "fraud_low": 0.08120035304501325,
+      "genuine_high_plus": 0.0005068030552984191,
+      "genuine_medium_plus": 0.0017220960960650364,
+      "genuine_critical": 4.1371677983544415e-05
+    },
+    "test": {
+      "fraud_high_plus": 0.8419580419580419,
+      "fraud_critical": 0.3151515151515151,
+      "fraud_low": 0.10722610722610723,
+      "genuine_high_plus": 0.0004516108054207748,
+      "genuine_medium_plus": 0.0016691535368351838,
+      "genuine_critical": 5.058041020712678e-05
+    },
+    "test_with_original_weights": {
+      "fraud_high_plus": 0.46806526806526805,
+      "fraud_critical": 0.0,
+      "fraud_low": 0.11701631701631701,
+      "genuine_high_plus": 0.00014270901451296484,
+      "genuine_medium_plus": 0.003275081560911459,
+      "genuine_critical": 0.0
+    },
+    "component_pr_auc_validation": {
+      "M": 0.950706072733092,
+      "B": 0.2359714856777329,
+      "S": 0.09941538104796017,
+      "G": 0.006649549441987752
+    },
+    "fraud_rate_validation": 0.005825132903517702
+  }
 }

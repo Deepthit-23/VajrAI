@@ -155,7 +155,9 @@ def evaluate_scores(feature_dict: dict) -> dict:
     s_score = s_score_from_row(common)
 
     g_score = compute_graph_score(
-        feature_dict.get("account_id", ""), feature_dict.get("receiver_id", "")
+        feature_dict.get("account_id", ""),
+        feature_dict.get("receiver_id", ""),
+        feature_dict.get("timestamp"),
     )
 
     return {
