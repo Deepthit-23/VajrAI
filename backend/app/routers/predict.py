@@ -25,7 +25,9 @@ def predict_fraud(transaction: TransactionIn):
     risk = compute_risk_score(scores)              # Member 3
     explanation = explain(features, scores)        # Member 3
 
-    database.save_prediction(raw, scores, risk, explanation["summary"])
+    database.save_prediction(
+        raw, scores, risk, explanation["summary"], explanation["top_drivers"]
+    )
 
     return PredictionOut(
         transaction_id=transaction.transaction_id,

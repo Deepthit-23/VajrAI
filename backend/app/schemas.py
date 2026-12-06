@@ -87,3 +87,4 @@ class AlertOut(BaseModel):
     action: str
     summary: str
     created_at: str
+    top_drivers: List[Driver] = []
