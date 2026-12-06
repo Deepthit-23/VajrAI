@@ -69,6 +69,23 @@ docs/            API documentation
 frontend/        React + Vite + Tailwind dashboard
 ```
 
+## Dataset
+
+Training uses the **Credit Card Fraud Detection** dataset by [kartik2112 on Kaggle](https://www.kaggle.com/datasets/kartik2112/fraud-detection). It contains the Sparkov synthetic transaction files `fraudTrain.csv` and `fraudTest.csv`; download the dataset archive from Kaggle and extract both files into `data/raw/` in the project root:
+
+```
+data/raw/fraudTrain.csv
+data/raw/fraudTest.csv
+```
+
+Install the Python requirements listed in [Setup](#setup), then run training from the `VajrAI` project root:
+
+```bash
+python -m ml.train
+```
+
+Training processes about 1.85 million transactions and fits XGBoost and Isolation Forest models. On a typical CPU this should take several minutes; the exact time depends on your hardware. The generated model files and metrics are saved in `models/`.
+
 ## Setup
 
 Requirements: Python 3.10+ and Node.js 18+.
