@@ -136,6 +136,7 @@ def train(extra_labels: pd.DataFrame | None = None):
     print(f"Features: {len(FEATS)} cols -> {FEATS[:6]} ...")
 
     # ---- handle analyst feedback (retraining) ----
+    df["is_feedback"] = False
     if extra_labels is not None and len(extra_labels) > 0:
         print(f"Merging {len(extra_labels)} feedback rows...")
         # extra_labels is raw-like; build features for it the same way
@@ -147,15 +148,24 @@ def train(extra_labels: pd.DataFrame | None = None):
             for c in FEATS:
                 if c not in fb.columns:
                     fb[c] = 0
+            fb["is_feedback"] = True
             df = pd.concat([df, fb], ignore_index=True)
             print(f"New total rows after feedback: {len(df)}")
         else:
             print("Feedback missing cc_num/is_fraud — skipping merge (expected raw transaction + label).")
 
-    train_all = df[df["split"] == "train"].sort_values("ts")
-    test = df[df["split"] == "test"].sort_values("ts")
+    # Feedback rows are newer than every Sparkov row, so a time-based split
+    # would put them all in validation. Keep them out of the split and always
+    # add them to the training set instead.
+    feedback_rows = df[df["is_feedback"]]
+    base = df[~df["is_feedback"]]
+    train_all = base[base["split"] == "train"].sort_values("ts")
+    test = base[base["split"] == "test"].sort_values("ts")
     cut = int(len(train_all) * 0.85)
     train_df, val_df = train_all.iloc[:cut], train_all.iloc[cut:]
+    if len(feedback_rows) > 0:
+        train_df = pd.concat([train_df, feedback_rows], ignore_index=True)
+        print(f"Added {len(feedback_rows)} feedback rows to the training set")
     print(f"Split -> train {len(train_df)} | val {len(val_df)} | test {len(test)} (time-based, no shuffle)")
     print(f"Fraud % train {train_df['is_fraud'].mean()*100:.3f} | val {val_df['is_fraud'].mean()*100:.3f} | test {test['is_fraud'].mean()*100:.3f}")
 
