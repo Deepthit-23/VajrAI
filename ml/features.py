@@ -7,11 +7,10 @@ earlier transactions stored in SQLite.
 """
 
 from datetime import datetime, timedelta, timezone
-import json
 import math
 import sqlite3
 
-from backend.app.database import get_connection
+from backend.app.database import get_account_history, to_db_timestamp
 
 DEFAULT_AGE = 35.0
 DEFAULT_CITY_POP = 50000.0
@@ -51,16 +50,6 @@ def _parse_timestamp(value) -> datetime:
     if dt.tzinfo is not None:
         dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     return dt
-
-
-def _safe_parse_timestamp(value) -> datetime | None:
-    """Parse stored timestamps without failing on legacy or malformed rows."""
-    if not value:
-        return None
-    try:
-        return _parse_timestamp(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -110,59 +99,41 @@ def _get_account_history_stats(
     current_amt: float,
     current_txn_id: str | None = None,
 ) -> dict:
-    """Compute live rolling history features from prior predictions in SQLite."""
+    """
+    Compute live rolling history features from earlier predictions in SQLite.
+
+    Only the last 30 days are read (through the indexed txn_timestamp column),
+    so the cost does not grow with the account's total history.
+    """
     if not account_id or account_id == "unknown":
-        return _cold_start_history()
-
-    try:
-        with get_connection() as conn:
-            rows = conn.execute(
-                """
-                SELECT transaction_id, amount, transaction_json, created_at
-                FROM predictions
-                WHERE account_id = ?
-                """,
-                (account_id,),
-            ).fetchall()
-    except sqlite3.Error:
-        return _cold_start_history()
-
-    prior_txns: list[tuple[datetime, float]] = []
-    for row in rows:
-        if current_txn_id and row["transaction_id"] == current_txn_id:
-            continue
-
-        payload = {}
-        if row["transaction_json"]:
-            try:
-                payload = json.loads(row["transaction_json"])
-            except (TypeError, json.JSONDecodeError):
-                payload = {}
-
-        prior_ts = _safe_parse_timestamp(payload.get("timestamp")) or _safe_parse_timestamp(
-            row["created_at"]
-        )
-        if prior_ts is None or prior_ts > current_ts:
-            continue
-
-        raw_amt = row["amount"] if row["amount"] is not None else payload.get("amount", 0.0)
-        prior_txns.append((prior_ts, float(raw_amt)))
-
-    if not prior_txns:
         return _cold_start_history()
 
     cutoff_1h = current_ts - timedelta(hours=1)
     cutoff_30d = current_ts - timedelta(days=30)
 
-    txn_count_1h = sum(1 for ts, _ in prior_txns if ts >= cutoff_1h) + 1
-    prior_30d_amts = [amt for ts, amt in prior_txns if ts >= cutoff_30d]
-    if prior_30d_amts:
-        prev_avg = sum(prior_30d_amts) / len(prior_30d_amts)
+    try:
+        history = get_account_history(
+            account_id,
+            since=to_db_timestamp(cutoff_30d),
+            until=to_db_timestamp(current_ts),
+            exclude_transaction_id=current_txn_id,
+        )
+    except sqlite3.Error:
+        return _cold_start_history()
+
+    if history["last_timestamp"] is None:
+        return _cold_start_history()
+
+    recent = [(datetime.fromisoformat(ts), float(amt or 0.0)) for ts, amt in history["recent"]]
+
+    txn_count_1h = sum(1 for ts, _ in recent if ts >= cutoff_1h) + 1
+    if recent:
+        prev_avg = sum(amt for _, amt in recent) / len(recent)
         ratio_30d = current_amt / max(prev_avg, 1.0)
     else:
         ratio_30d = 1.0
 
-    latest_prior_ts = max(ts for ts, _ in prior_txns)
+    latest_prior_ts = datetime.fromisoformat(history["last_timestamp"])
     time_delta_seconds = max(0.0, (current_ts - latest_prior_ts).total_seconds())
 
     return {
@@ -213,6 +184,7 @@ def transform_raw_transaction(raw_dict: dict) -> dict:
         "transaction_id": transaction_id,
         "account_id": account_id,
         "receiver_id": receiver_id,
+        "timestamp": timestamp.isoformat(),   # used by the graph score G
         "amount": amount,
         "hour": hour,
         "is_night": is_night,
