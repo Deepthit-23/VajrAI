@@ -8,6 +8,7 @@ The database file location comes from DATABASE_URL in .env.
 import json
 import os
 import sqlite3
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 
@@ -27,6 +28,57 @@ def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def to_db_timestamp(value) -> str | None:
+    """
+    Turn a transaction timestamp (ISO string or datetime) into the fixed-width
+    text stored in predictions.txn_timestamp, e.g. "2026-10-05T02:15:00.000000".
+
+    Time-zone aware values are converted to UTC, the same way ml/features.py
+    does. Because the width is fixed, comparing these strings in SQL gives the
+    same order as comparing the times. Returns None if it cannot be parsed.
+    """
+    if value is None:
+        return None
+    try:
+        if isinstance(value, str):
+            value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if not isinstance(value, datetime):
+            return None
+    except ValueError:
+        return None
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.isoformat(timespec="microseconds")
+
+
+def _add_column_if_missing(conn, column: str, sql_type: str) -> bool:
+    """Add a column to predictions (for databases made before it existed)."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(predictions)")}
+    if column in columns:
+        return False
+    conn.execute(f"ALTER TABLE predictions ADD COLUMN {column} {sql_type}")
+    return True
+
+
+def _backfill_txn_timestamps(conn) -> None:
+    """Fill txn_timestamp for rows saved before the column existed."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(predictions)")}
+    if "transaction_json" not in columns:
+        return
+    rows = conn.execute(
+        "SELECT id, transaction_json FROM predictions WHERE txn_timestamp IS NULL"
+    ).fetchall()
+    for row in rows:
+        try:
+            timestamp = json.loads(row["transaction_json"] or "{}").get("timestamp")
+        except json.JSONDecodeError:
+            continue
+        conn.execute(
+            "UPDATE predictions SET txn_timestamp = ? WHERE id = ?",
+            (to_db_timestamp(timestamp), row["id"]),
+        )
 
 
 def init_db() -> None:
@@ -50,14 +102,27 @@ def init_db() -> None:
                 summary          TEXT,
                 transaction_json TEXT,   -- raw input, used later by retraining
                 top_drivers_json TEXT,   -- SHAP drivers shown on the dashboard
+                txn_timestamp    TEXT,   -- when the transaction happened (see to_db_timestamp)
                 created_at       TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
-        # Databases created before top_drivers_json existed: add the column.
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(predictions)")}
-        if "top_drivers_json" not in columns:
-            conn.execute("ALTER TABLE predictions ADD COLUMN top_drivers_json TEXT")
+        # Databases created before these columns existed: add them.
+        _add_column_if_missing(conn, "top_drivers_json", "TEXT")
+        if _add_column_if_missing(conn, "txn_timestamp", "TEXT"):
+            _backfill_txn_timestamps(conn)
+
+        # Account history (ml/features.py) and receiver history (ml/graph_engine.py)
+        # look rows up by account/receiver and time. Without these indexes every
+        # prediction would scan the whole table.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_predictions_account_time "
+            "ON predictions(account_id, txn_timestamp)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_predictions_receiver_time "
+            "ON predictions(receiver_id, txn_timestamp)"
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS feedback (
@@ -86,8 +151,8 @@ def save_prediction(
                 transaction_id, account_id, receiver_id, amount,
                 score_m, score_b, score_s, score_g,
                 risk_score, risk_level, action, summary, transaction_json,
-                top_drivers_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                top_drivers_json, txn_timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transaction["transaction_id"],
@@ -98,6 +163,7 @@ def save_prediction(
                 risk["R"], risk["level"], risk["action"], summary,
                 json.dumps(transaction, default=str),
                 json.dumps(top_drivers or [], default=str),
+                to_db_timestamp(transaction.get("timestamp")),
             ),
         )
 
@@ -135,6 +201,45 @@ def get_transfers() -> list:
             "SELECT account_id, receiver_id, amount, risk_score FROM predictions"
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_account_history(
+    account_id: str,
+    since: str,
+    until: str,
+    exclude_transaction_id: str = None,
+) -> dict:
+    """
+    History of one account for the live features, using the indexed
+    txn_timestamp column. `since` and `until` are to_db_timestamp() strings.
+
+    Returns:
+        {
+          "recent": [(txn_timestamp, amount), ...]   # since <= time <= until
+          "last_timestamp": str or None              # latest time <= until, any age
+        }
+    """
+    exclude = exclude_transaction_id or ""
+    with get_connection() as conn:
+        recent = conn.execute(
+            """
+            SELECT txn_timestamp, amount FROM predictions
+            WHERE account_id = ? AND txn_timestamp >= ? AND txn_timestamp <= ?
+              AND transaction_id != ?
+            """,
+            (account_id, since, until, exclude),
+        ).fetchall()
+        last = conn.execute(
+            """
+            SELECT MAX(txn_timestamp) AS last FROM predictions
+            WHERE account_id = ? AND txn_timestamp <= ? AND transaction_id != ?
+            """,
+            (account_id, until, exclude),
+        ).fetchone()
+    return {
+        "recent": [(row["txn_timestamp"], row["amount"]) for row in recent],
+        "last_timestamp": last["last"],
+    }
 
 
 def prediction_exists(transaction_id: str) -> bool:
