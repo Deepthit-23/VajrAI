@@ -10,6 +10,9 @@ Interactive docs (Swagger UI): `http://localhost:8000/docs`
 | POST   | `/feedback`       | Save an analyst's fraud / genuine decision   |
 | GET    | `/graph/{account_id}` | Account's transaction network          |
 
+Health check (outside `/api/v1`): `GET http://localhost:8000/` returns
+`{"status": "ok", "docs": "/docs"}`.
+
 ---
 
 ## POST `/predict-fraud`
@@ -68,7 +71,8 @@ database.
 
 ### Response `200 OK`
 
-(Values below come from the current mock stubs.)
+(Example values. `M`, `B` and `G` come from the trained models; `top_drivers`
+and `summary` are still placeholders until `ml/explain.py` is finished.)
 
 ```json
 {
@@ -97,7 +101,9 @@ database.
 | High     | 60 < R ≤ 85    | `analyst_review`   |
 | Critical | 85 < R ≤ 100   | `freeze_account`   |
 
-Invalid input (e.g. missing fields or a negative amount) returns `422 Unprocessable Entity`.
+Invalid input returns `422 Unprocessable Entity`, for example: a missing
+required field, `amount` ≤ 0, `gender` other than `"M"`/`"F"`,
+`customer_age` outside 0–120, or a latitude/longitude out of range.
 
 ---
 
@@ -109,6 +115,8 @@ Query parameters:
 |---------------|---------|------------------------------------------|
 | `include_low` | `false` | Also include Low-risk (auto-approved) rows |
 | `limit`       | `50`    | Max rows to return (1–500)               |
+
+Rows are returned newest first. A `limit` outside 1–500 returns `422`.
 
 ### Response `200 OK`
 
@@ -159,7 +167,11 @@ were saved.
 { "status": "saved", "transaction_id": "TXN0001", "label": "fraud" }
 ```
 
-Returns `404 Not Found` if the transaction was never scored.
+Returns `404 Not Found` if the transaction was never scored, and
+`422 Unprocessable Entity` for any other `label`.
+
+If a transaction gets feedback more than once, every entry is kept;
+retraining (`python -m scripts.retrain`) uses the latest one.
 
 ---
 
