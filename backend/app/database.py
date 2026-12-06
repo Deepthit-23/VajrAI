@@ -49,10 +49,15 @@ def init_db() -> None:
                 action           TEXT,
                 summary          TEXT,
                 transaction_json TEXT,   -- raw input, used later by retraining
+                top_drivers_json TEXT,   -- SHAP drivers shown on the dashboard
                 created_at       TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        # Databases created before top_drivers_json existed: add the column.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(predictions)")}
+        if "top_drivers_json" not in columns:
+            conn.execute("ALTER TABLE predictions ADD COLUMN top_drivers_json TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS feedback (
@@ -66,16 +71,23 @@ def init_db() -> None:
         )
 
 
-def save_prediction(transaction: dict, scores: dict, risk: dict, summary: str) -> None:
-    """Store one prediction result."""
+def save_prediction(
+    transaction: dict,
+    scores: dict,
+    risk: dict,
+    summary: str,
+    top_drivers: list = None,
+) -> None:
+    """Store one prediction result, including its SHAP drivers."""
     with get_connection() as conn:
         conn.execute(
             """
             INSERT INTO predictions (
                 transaction_id, account_id, receiver_id, amount,
                 score_m, score_b, score_s, score_g,
-                risk_score, risk_level, action, summary, transaction_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                risk_score, risk_level, action, summary, transaction_json,
+                top_drivers_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transaction["transaction_id"],
@@ -85,6 +97,7 @@ def save_prediction(transaction: dict, scores: dict, risk: dict, summary: str) -
                 scores["M"], scores["B"], scores["S"], scores["G"],
                 risk["R"], risk["level"], risk["action"], summary,
                 json.dumps(transaction, default=str),
+                json.dumps(top_drivers or [], default=str),
             ),
         )
 
@@ -96,7 +109,8 @@ def get_alerts(levels: list, limit: int = 50) -> list:
         rows = conn.execute(
             f"""
             SELECT transaction_id, account_id, receiver_id, amount,
-                   risk_score, risk_level, action, summary, created_at
+                   risk_score, risk_level, action, summary, created_at,
+                   top_drivers_json
             FROM predictions
             WHERE risk_level IN ({placeholders})
             ORDER BY id DESC
@@ -104,7 +118,14 @@ def get_alerts(levels: list, limit: int = 50) -> list:
             """,
             (*levels, limit),
         ).fetchall()
-    return [dict(row) for row in rows]
+
+    alerts = []
+    for row in rows:
+        alert = dict(row)
+        # Rows saved before this column existed have NULL here.
+        alert["top_drivers"] = json.loads(alert.pop("top_drivers_json") or "[]")
+        alerts.append(alert)
+    return alerts
 
 
 def prediction_exists(transaction_id: str) -> bool:

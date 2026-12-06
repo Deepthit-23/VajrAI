@@ -123,10 +123,19 @@ Query parameters:
     "risk_level": "High",
     "action": "analyst_review",
     "summary": "This transaction was scored mainly because of: ...",
-    "created_at": "2026-10-05 02:15:04"
+    "created_at": "2026-10-05 02:15:04",
+    "top_drivers": [
+      { "feature": "amount_to_avg_ratio", "value": 5.0, "impact": 0.8 },
+      { "feature": "is_night", "value": 1, "impact": 0.15 },
+      { "feature": "hour", "value": 2, "impact": 0.01 }
+    ]
   }
 ]
 ```
+
+`top_drivers` is the same list `/predict-fraud` returned for that
+transaction (see above). It is `[]` for transactions scored before drivers
+were saved.
 
 ---
 
