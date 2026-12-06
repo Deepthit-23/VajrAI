@@ -7,7 +7,8 @@ const client = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-export const getAlerts = () => client.get("/alerts").then((res) => res.data);
+export const getAlerts = (params = {}) =>
+  client.get("/alerts", { params }).then((res) => res.data);
 
 export const predictFraud = (transaction) =>
   client.post("/predict-fraud", transaction).then((res) => res.data);

@@ -1,62 +1,119 @@
-// Colour for each risk level badge.
-const BADGE_COLOURS = {
-  Low: "bg-green-100 text-green-800",
-  Medium: "bg-yellow-100 text-yellow-800",
-  High: "bg-orange-100 text-orange-800",
-  Critical: "bg-red-100 text-red-800",
-};
+import { formatAmount, getActionMeta, getRiskStyle } from "../utils/riskStyles";
 
 function RiskBadge({ level }) {
+  const style = getRiskStyle(level);
   return (
     <span
-      className={`rounded-full px-2 py-1 text-xs font-semibold ${
-        BADGE_COLOURS[level] || "bg-gray-100 text-gray-800"
-      }`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
     >
+      <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
       {level}
     </span>
   );
 }
 
-export default function AlertsTable({ alerts, onSelect }) {
+function ActionBadge({ action }) {
+  const info = getActionMeta(action);
+  return (
+    <span className={`inline-flex rounded-md px-2.5 py-0.5 text-xs font-medium ${info.style}`}>
+      {info.label}
+    </span>
+  );
+}
+
+export default function AlertsTable({ alerts, totalCount = 0, onSelect }) {
   if (alerts.length === 0) {
-    return <p className="text-gray-500">No alerts yet.</p>;
+    return (
+      <div className="rounded-2xl border border-slate-800/90 bg-slate-900/75 p-12 text-center shadow-lg">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-800 bg-slate-950 text-slate-400">
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.64 5.64a7.5 7.5 0 0010.61 10.61z" />
+          </svg>
+        </div>
+        <p className="text-sm font-semibold text-slate-200">
+          {totalCount > 0
+            ? "No alerts match your current filters"
+            : "No flagged alerts in the queue yet"}
+        </p>
+        <p className="mt-1 text-xs text-slate-400">
+          {totalCount > 0
+            ? "Try clearing your search query or switching risk severity filters."
+            : "Open the Scoring Studio to score a transaction and populate live alerts."}
+        </p>
+      </div>
+    );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg bg-white shadow">
-      <table className="min-w-full text-left text-sm">
-        <thead className="bg-gray-50 text-gray-600">
-          <tr>
-            <th className="px-4 py-3">Transaction</th>
-            <th className="px-4 py-3">Account</th>
-            <th className="px-4 py-3">Amount</th>
-            <th className="px-4 py-3">Risk Score</th>
-            <th className="px-4 py-3">Level</th>
-            <th className="px-4 py-3">Action</th>
-            <th className="px-4 py-3">Time</th>
-          </tr>
-        </thead>
-        <tbody>
-          {alerts.map((alert) => (
-            <tr
-              key={alert.transaction_id + alert.created_at}
-              onClick={() => onSelect(alert)}
-              className="cursor-pointer border-t hover:bg-gray-50"
-            >
-              <td className="px-4 py-3 font-mono">{alert.transaction_id}</td>
-              <td className="px-4 py-3">{alert.account_id}</td>
-              <td className="px-4 py-3">{alert.amount.toFixed(2)}</td>
-              <td className="px-4 py-3">{alert.risk_score.toFixed(1)}</td>
-              <td className="px-4 py-3">
-                <RiskBadge level={alert.risk_level} />
-              </td>
-              <td className="px-4 py-3">{alert.action}</td>
-              <td className="px-4 py-3 text-gray-500">{alert.created_at}</td>
+    <div className="overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 shadow-xl backdrop-blur-md">
+      <div className="overflow-x-auto">
+        <table className="min-w-full text-left text-sm">
+          <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <tr>
+              <th className="px-5 py-3.5">Transaction</th>
+              <th className="px-5 py-3.5">Account Flow</th>
+              <th className="px-5 py-3.5 text-right">Amount</th>
+              <th className="px-5 py-3.5">Risk Index</th>
+              <th className="px-5 py-3.5">Severity</th>
+              <th className="px-5 py-3.5">Action</th>
+              <th className="px-5 py-3.5">Timestamp</th>
+              <th className="px-5 py-3.5 text-right">Inspect</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-slate-800/70">
+            {alerts.map((alert) => {
+              const scorePct = Math.min(100, Math.max(0, Number(alert.risk_score) || 0));
+              const riskStyle = getRiskStyle(alert.risk_level);
+              return (
+                <tr
+                  key={`${alert.transaction_id}-${alert.created_at}`}
+                  onClick={() => onSelect(alert)}
+                  className={`group cursor-pointer border-l-4 border-l-transparent transition-colors hover:bg-slate-800/50 ${riskStyle.hoverBorderAccent}`}
+                >
+                  <td className="px-5 py-3.5">
+                    <span className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300 group-hover:border-slate-700">
+                      {alert.transaction_id}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 text-xs">
+                    <span className="font-semibold text-slate-100">{alert.account_id}</span>
+                    <span className="mx-1.5 text-slate-500">→</span>
+                    <span className="font-medium text-slate-400">{alert.receiver_id}</span>
+                  </td>
+                  <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-white">
+                    {formatAmount(alert.amount)}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-10 font-bold tabular-nums text-white">
+                        {scorePct.toFixed(1)}
+                      </span>
+                      <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className={`h-full rounded-full ${riskStyle.bar}`}
+                          style={{ width: `${scorePct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <RiskBadge level={alert.risk_level} />
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <ActionBadge action={alert.action} />
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-3.5 text-xs tabular-nums text-slate-400">
+                    {alert.created_at}
+                  </td>
+                  <td className="px-5 py-3.5 text-right text-xs font-semibold text-cyan-400 opacity-70 transition group-hover:translate-x-0.5 group-hover:opacity-100">
+                    Inspect →
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
