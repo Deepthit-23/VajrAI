@@ -1,13 +1,16 @@
-fastapi
-uvicorn
-pydantic
-pandas
-numpy
-scikit-learn
-imbalanced-learn
-xgboost
-networkx
-shap
-python-dotenv
-httpx
-pytest
+# Direct runtime and development dependencies pinned to exact versions.
+# scikit-learn==1.8.0 matches the version used to save models/iso_forest.pkl.
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.10.4
+pandas==2.3.3
+numpy==2.4.2
+scikit-learn==1.8.0
+imbalanced-learn==0.14.2
+xgboost==3.2.0
+networkx==3.6.1
+shap==0.51.0
+joblib==1.5.3
+python-dotenv==1.0.1
+httpx==0.28.1
+pytest==8.3.4
