@@ -14,14 +14,33 @@ RiskLevel = Literal["Low", "Medium", "High", "Critical"]
 
 
 class TransactionIn(BaseModel):
-    """A raw transaction sent to /predict-fraud."""
+    """
+    A raw transaction sent to /predict-fraud.
+
+    The customer and location fields feed the features the model was trained
+    on (see models/feature_columns.json). They are optional: when one is
+    missing, ml/features.py falls back to a default value.
+    """
     transaction_id: str = Field(..., examples=["TXN0001"])
     account_id: str = Field(..., examples=["ACC1001"])
     receiver_id: str = Field(..., examples=["ACC2002"])
     amount: float = Field(..., gt=0, examples=[12500.0])
     timestamp: datetime = Field(..., examples=["2026-10-05T02:15:00"])
-    merchant_category: str = Field("other", examples=["electronics"])
+    # One of the 14 training categories (see docs/api.md); anything else is
+    # treated as "other".
+    merchant_category: str = Field("other", examples=["shopping_net"])
     channel: str = Field("online", examples=["online"])
+
+    # Customer details
+    customer_age: Optional[int] = Field(None, ge=0, le=120, examples=[34])
+    gender: Optional[Literal["M", "F"]] = Field(None, examples=["F"])
+    city_pop: Optional[int] = Field(None, ge=0, examples=[150000])
+
+    # Locations, used for the customer-to-merchant distance
+    customer_lat: Optional[float] = Field(None, ge=-90, le=90, examples=[17.385])
+    customer_long: Optional[float] = Field(None, ge=-180, le=180, examples=[78.4867])
+    merchant_lat: Optional[float] = Field(None, ge=-90, le=90, examples=[19.076])
+    merchant_long: Optional[float] = Field(None, ge=-180, le=180, examples=[72.8777])
 
 
 class ComponentScores(BaseModel):

@@ -8,6 +8,7 @@ Interactive docs (Swagger UI): `http://localhost:8000/docs`
 | POST   | `/predict-fraud`  | Score one transaction and explain the result |
 | GET    | `/alerts`         | List recent flagged transactions             |
 | POST   | `/feedback`       | Save an analyst's fraud / genuine decision   |
+| GET    | `/graph/{account_id}` | Account's transaction network (planned)  |
 
 ---
 
@@ -22,10 +23,48 @@ Interactive docs (Swagger UI): `http://localhost:8000/docs`
   "receiver_id": "ACC2002",
   "amount": 12500.0,
   "timestamp": "2026-10-05T02:15:00",
-  "merchant_category": "electronics",
-  "channel": "online"
+  "merchant_category": "shopping_net",
+  "channel": "online",
+  "customer_age": 34,
+  "gender": "F",
+  "city_pop": 150000,
+  "customer_lat": 17.385,
+  "customer_long": 78.4867,
+  "merchant_lat": 19.076,
+  "merchant_long": 72.8777
 }
 ```
+
+### Request fields
+
+| Field               | Type            | Required | Notes |
+|---------------------|-----------------|----------|-------|
+| `transaction_id`    | string          | yes      | Unique per transaction |
+| `account_id`        | string          | yes      | Sender account |
+| `receiver_id`       | string          | yes      | Receiver account or merchant |
+| `amount`            | number          | yes      | Must be > 0 |
+| `timestamp`         | ISO 8601 string | yes      | Used for `hour`, `day_of_week`, `is_night`, and time since the last transaction |
+| `merchant_category` | string          | no       | One of the categories below; default `"other"` |
+| `channel`           | string          | no       | Default `"online"`. Not used by the model yet |
+| `customer_age`      | integer 0–120   | no       | Model feature `age` |
+| `gender`            | `"M"` or `"F"`  | no       | Model feature `gender` |
+| `city_pop`          | integer ≥ 0     | no       | Population of the customer's city |
+| `customer_lat`, `customer_long` | number | no  | Customer location |
+| `merchant_lat`, `merchant_long` | number | no  | Merchant location; with the customer location gives `distance_km` |
+
+Optional fields that are left out get a default value in `ml/features.py`,
+so a prediction is still returned, but it is less accurate.
+
+**Merchant categories** (the ones the model was trained on):
+`entertainment`, `food_dining`, `gas_transport`, `grocery_net`,
+`grocery_pos`, `health_fitness`, `home`, `kids_pets`, `misc_net`,
+`misc_pos`, `personal_care`, `shopping_net`, `shopping_pos`, `travel`.
+Any other value is treated as `"other"`.
+
+**Features computed from the account's history** (not sent by the client):
+`txn_count_1h`, `amount_to_avg_ratio_30d`, `time_delta_seconds`. These are
+read from earlier transactions of the same `account_id` stored in the
+database.
 
 ### Response `200 OK`
 
@@ -112,3 +151,42 @@ Query parameters:
 ```
 
 Returns `404 Not Found` if the transaction was never scored.
+
+---
+
+## GET `/graph/{account_id}` *(planned, not built yet)*
+
+Returns the account's transaction network for the dashboard's graph view:
+the account itself, the accounts it has sent money to or received money
+from, and the transfers between them.
+
+Query parameters:
+
+| Name    | Default | Description                                  |
+|---------|---------|----------------------------------------------|
+| `depth` | `1`     | How many hops from the account to include (1–2) |
+
+### Response `200 OK`
+
+```json
+{
+  "account_id": "ACC1001",
+  "nodes": [
+    { "id": "ACC1001", "risk": 72.5, "is_center": true },
+    { "id": "ACC2002", "risk": 15.0, "is_center": false },
+    { "id": "ACC3003", "risk": 88.0, "is_center": false }
+  ],
+  "edges": [
+    { "source": "ACC1001", "target": "ACC2002", "amount": 12500.0, "count": 3 },
+    { "source": "ACC3003", "target": "ACC1001", "amount": 4000.0, "count": 1 }
+  ]
+}
+```
+
+- `nodes[].risk`: graph risk of that account, 0–100.
+- `edges[].amount`: total amount sent from `source` to `target`.
+- `edges[].count`: number of transactions between them.
+
+Returns `404 Not Found` if the account has no transactions.
+
+Until this endpoint exists, the frontend can use the example above as mock data.
