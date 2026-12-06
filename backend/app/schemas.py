@@ -12,6 +12,13 @@ from pydantic import BaseModel, Field
 
 RiskLevel = Literal["Low", "Medium", "High", "Critical"]
 
+# The 14 merchant categories the model was trained on (models/feature_columns.json).
+MerchantCategory = Literal[
+    "entertainment", "food_dining", "gas_transport", "grocery_net",
+    "grocery_pos", "health_fitness", "home", "kids_pets", "misc_net",
+    "misc_pos", "personal_care", "shopping_net", "shopping_pos", "travel",
+]
+
 
 class TransactionIn(BaseModel):
     """
@@ -24,11 +31,12 @@ class TransactionIn(BaseModel):
     transaction_id: str = Field(..., examples=["TXN0001"])
     account_id: str = Field(..., examples=["ACC1001"])
     receiver_id: str = Field(..., examples=["ACC2002"])
-    amount: float = Field(..., gt=0, examples=[12500.0])
+    # In US dollars: the model was trained on the Sparkov dataset, which is in USD.
+    amount: float = Field(..., gt=0, examples=[125.0])
     timestamp: datetime = Field(..., examples=["2026-10-05T02:15:00"])
-    # One of the 14 training categories (see docs/api.md); anything else is
-    # treated as "other".
-    merchant_category: str = Field("other", examples=["shopping_net"])
+    # Required: the model's score depends strongly on the category, and an
+    # unknown category gives a combination it never saw in training.
+    merchant_category: MerchantCategory = Field(..., examples=["shopping_net"])
     channel: str = Field("online", examples=["online"])
 
     # Customer details

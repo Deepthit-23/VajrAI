@@ -17,37 +17,36 @@ const MERCHANT_CATEGORIES = [
   "misc_pos",
   "personal_care",
   "travel",
-  "other",
 ];
 
 const CHANNELS = ["online", "pos", "atm", "mobile"];
 
 const SCORE_COMPONENTS = [
-  { key: "M", label: "XGBoost Classifier", weight: "40%", bar: "from-indigo-500 to-cyan-400" },
-  { key: "B", label: "Isolation Forest", weight: "25%", bar: "from-violet-500 to-fuchsia-400" },
-  { key: "S", label: "Sequence & Velocity", weight: "20%", bar: "from-sky-500 to-teal-400" },
-  { key: "G", label: "Network Graph", weight: "15%", bar: "from-teal-500 to-emerald-400" },
+  { key: "M", label: "XGBoost Classifier", weight: "60%", bar: "from-indigo-500 to-cyan-400" },
+  { key: "B", label: "Isolation Forest", weight: "20%", bar: "from-violet-500 to-fuchsia-400" },
+  { key: "S", label: "Sequence & Velocity", weight: "15%", bar: "from-sky-500 to-teal-400" },
+  { key: "G", label: "Network Graph", weight: "5%", bar: "from-teal-500 to-emerald-400" },
 ];
 
 const SCENARIOS = [
   {
     id: "normal",
     title: "Normal Daytime POS",
-    subtitle: "Low amount · Nearby store · 14:30",
+    subtitle: "$45 groceries · Nearby store · 14:30",
     dot: "bg-emerald-400",
     ring: "hover:border-emerald-500/40 hover:bg-emerald-500/5",
   },
   {
     id: "suspicious",
     title: "Night & Distant CNP",
-    subtitle: "High amount · 02:15 AM · Cross-city",
+    subtitle: "$1,250 online · 02:15 AM · Cross-city",
     dot: "bg-rose-400",
     ring: "hover:border-rose-500/40 hover:bg-rose-500/5",
   },
   {
     id: "burst",
     title: "Repeat Burst Check",
-    subtitle: "Same ACC1001 · Triggers 1h velocity",
+    subtitle: "$900 repeated · Watch S and G rise",
     dot: "bg-amber-400",
     ring: "hover:border-amber-500/40 hover:bg-amber-500/5",
   },
@@ -72,7 +71,7 @@ function createInitialForm() {
     transaction_id: generateTxnId(),
     account_id: "ACC1001",
     receiver_id: "ACC2002",
-    amount: "12500",
+    amount: "125",
     timestamp: getLocalDatetimeInputValue(),
     merchant_category: "shopping_net",
     channel: "online",
@@ -121,7 +120,7 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
         transaction_id: generateTxnId(),
         account_id: "ACC1004",
         receiver_id: "ACC1005",
-        amount: "450",
+        amount: "45",
         timestamp: "2026-10-05T14:30",
         merchant_category: "grocery_pos",
         channel: "pos",
@@ -142,7 +141,7 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
         transaction_id: generateTxnId(),
         account_id: "ACC1001",
         receiver_id: "ACC2002",
-        amount: "9200",
+        amount: "900",
         timestamp: getLocalDatetimeInputValue(),
         merchant_category: "misc_net",
         channel: "online",
@@ -162,7 +161,7 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
       transaction_id: generateTxnId(),
       account_id: "ACC1001",
       receiver_id: "ACC2002",
-      amount: "18500",
+      amount: "1250",
       timestamp: "2026-10-05T02:15",
       merchant_category: "shopping_net",
       channel: "online",
@@ -184,6 +183,9 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
     const amt = Number(form.amount);
     if (!Number.isFinite(amt) || amt <= 0) return "Amount must be greater than 0.";
     if (!form.timestamp) return "Timestamp is required.";
+    if (!MERCHANT_CATEGORIES.includes(form.merchant_category)) {
+      return "Choose a merchant category.";
+    }
 
     if (form.customer_age !== "") {
       const age = Number(form.customer_age);
@@ -326,7 +328,7 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                Amount <span className="text-rose-400">*</span>
+                Amount (USD) <span className="text-rose-400">*</span>
               </label>
               <input
                 type="number"
@@ -335,8 +337,11 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
                 value={form.amount}
                 onChange={(e) => updateField("amount", e.target.value)}
                 className={`${INPUT_CLASS} tabular-nums`}
-                placeholder="12500.00"
+                placeholder="125.00"
               />
+              <p className="mt-1 text-[11px] text-slate-500">
+                US dollars: the model was trained on a USD dataset.
+              </p>
             </div>
 
             <div>
@@ -380,9 +385,10 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                  Category
+                  Category <span className="text-rose-400">*</span>
                 </label>
                 <select
+                  required
                   value={form.merchant_category}
                   onChange={(e) => updateField("merchant_category", e.target.value)}
                   className={INPUT_CLASS}
