@@ -26,6 +26,7 @@ data/processed/*
 models/*.pkl
 models/*.json
 models/*.joblib
+models/previous/
 
 # ---------- Databases ----------
 *.db
