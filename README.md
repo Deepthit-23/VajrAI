@@ -10,13 +10,13 @@ Each transaction gets four component scores (each 0–100):
 
 | Score | Source                     | Weight |
 |-------|----------------------------|--------|
-| **M** | XGBoost fraud probability  | 0.40   |
-| **B** | Isolation Forest anomaly   | 0.25   |
-| **S** | Sequence / velocity score  | 0.20   |
-| **G** | NetworkX graph score       | 0.15   |
+| **M** | XGBoost fraud probability  | 0.60   |
+| **B** | Isolation Forest anomaly   | 0.20   |
+| **S** | Sequence / velocity score  | 0.15   |
+| **G** | Live transaction-network score | 0.05 |
 
 ```
-R = 0.40*M + 0.25*B + 0.20*S + 0.15*G
+R = 0.60*M + 0.20*B + 0.15*S + 0.05*G
 ```
 
 | Level    | Range        | Action            |
@@ -25,6 +25,17 @@ R = 0.40*M + 0.25*B + 0.20*S + 0.15*G
 | Medium   | >30 – 60     | OTP verification  |
 | High     | >60 – 85     | Analyst review    |
 | Critical | >85 – 100    | Freeze account    |
+
+Two override rules can raise the level (never lower it):
+
+- `M >= 57.23` (the model's own decision threshold) → at least **High**
+- `M >= 90` and (`B >= 80` or `S >= 40`) → **Critical**
+
+The weights and rules were chosen on the validation split with
+`python -m scripts.tune_risk`. On the test split, 84.2% of frauds reach High or
+Critical (31.5% Critical) while 0.045% of genuine transactions are sent to
+review. The first version (0.40/0.25/0.20/0.15, no overrides) reached only
+46.8%. Details: `ml/risk.py` and `models/metrics.json` → `risk_bands`.
 
 **SHAP** finds the top features behind each score, and a free-tier **LLM**
 (Groq or Gemini) turns them into a short plain-English summary.

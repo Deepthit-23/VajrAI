@@ -242,6 +242,24 @@ def get_account_history(
     }
 
 
+def get_receiver_history(receiver_id: str, since: str, until: str) -> list:
+    """
+    Earlier payments to one receiver, for the graph score (ml/graph_engine.py).
+    `since` and `until` are to_db_timestamp() strings (both included).
+
+    Returns: [{"account_id", "txn_timestamp", "score_m"}, ...]
+    """
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT account_id, txn_timestamp, score_m FROM predictions
+            WHERE receiver_id = ? AND txn_timestamp >= ? AND txn_timestamp <= ?
+            """,
+            (receiver_id, since, until),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def prediction_exists(transaction_id: str) -> bool:
     """Check whether we have scored this transaction before."""
     with get_connection() as conn:
