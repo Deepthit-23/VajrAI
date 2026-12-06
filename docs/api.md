@@ -92,7 +92,7 @@ and `summary` are still placeholders until `ml/explain.py` is finished.)
 
 ### Risk levels
 
-`R = 0.40*M + 0.25*B + 0.20*S + 0.15*G`
+`R = 0.60*M + 0.20*B + 0.15*S + 0.05*G`
 
 | Level    | Range          | Action             |
 |----------|----------------|--------------------|
@@ -100,6 +100,14 @@ and `summary` are still placeholders until `ml/explain.py` is finished.)
 | Medium   | 30 < R ≤ 60    | `otp_verification` |
 | High     | 60 < R ≤ 85    | `analyst_review`   |
 | Critical | 85 < R ≤ 100   | `freeze_account`   |
+
+Override rules can raise `risk_level` and `action` (never lower them):
+`M ≥ 57.23` → at least High; `M ≥ 90` and (`B ≥ 80` or `S ≥ 40`) → Critical.
+`risk_score` is always the weighted sum, so a High alert can have `risk_score` ≤ 60.
+
+`G` is computed from the receiver's recent payments in the database: how many
+different accounts paid it in the last hour, and how many of its payments in
+the last 30 days the model flagged. A receiver with no history gets `G = 0`.
 
 Invalid input returns `422 Unprocessable Entity`, for example: a missing
 required field, `amount` ≤ 0, `gender` other than `"M"`/`"F"`,

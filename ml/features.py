@@ -184,6 +184,7 @@ def transform_raw_transaction(raw_dict: dict) -> dict:
         "transaction_id": transaction_id,
         "account_id": account_id,
         "receiver_id": receiver_id,
+        "timestamp": timestamp.isoformat(),   # used by the graph score G
         "amount": amount,
         "hour": hour,
         "is_night": is_night,
