@@ -59,7 +59,7 @@ R = 0.40*M + 0.25*B + 0.20*S + 0.15*G
 
 ```
 backend/app/     FastAPI app, schemas, SQLite, routers
-ml/              features, preprocessing, models, graph, risk, explain, train
+ml/              features, models, graph, risk, explain, train
 scripts/         retraining script
 data/            raw/ and processed/ datasets (not committed)
 models/          trained model files (not committed)
