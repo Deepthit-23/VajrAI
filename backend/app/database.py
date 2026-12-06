@@ -128,6 +128,15 @@ def get_alerts(levels: list, limit: int = 50) -> list:
     return alerts
 
 
+def get_transfers() -> list:
+    """Return sender, receiver, amount and risk score of every scored transaction."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT account_id, receiver_id, amount, risk_score FROM predictions"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def prediction_exists(transaction_id: str) -> bool:
     """Check whether we have scored this transaction before."""
     with get_connection() as conn:

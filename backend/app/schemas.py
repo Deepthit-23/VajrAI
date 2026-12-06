@@ -88,3 +88,25 @@ class AlertOut(BaseModel):
     summary: str
     created_at: str
     top_drivers: List[Driver] = []
+
+
+class GraphNode(BaseModel):
+    """One account in the transaction network."""
+    id: str
+    risk: float                 # average risk score of its transactions, 0-100
+    is_center: bool             # true only for the requested account
+
+
+class GraphEdge(BaseModel):
+    """Money sent from one account to another (all transactions combined)."""
+    source: str
+    target: str
+    amount: float               # total amount sent
+    count: int                  # number of transactions
+
+
+class GraphOut(BaseModel):
+    """Response of /graph/{account_id}."""
+    account_id: str
+    nodes: List[GraphNode]
+    edges: List[GraphEdge]

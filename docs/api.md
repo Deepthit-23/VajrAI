@@ -8,7 +8,7 @@ Interactive docs (Swagger UI): `http://localhost:8000/docs`
 | POST   | `/predict-fraud`  | Score one transaction and explain the result |
 | GET    | `/alerts`         | List recent flagged transactions             |
 | POST   | `/feedback`       | Save an analyst's fraud / genuine decision   |
-| GET    | `/graph/{account_id}` | Account's transaction network (planned)  |
+| GET    | `/graph/{account_id}` | Account's transaction network          |
 
 ---
 
@@ -163,7 +163,7 @@ Returns `404 Not Found` if the transaction was never scored.
 
 ---
 
-## GET `/graph/{account_id}` *(planned, not built yet)*
+## GET `/graph/{account_id}`
 
 Returns the account's transaction network for the dashboard's graph view:
 the account itself, the accounts it has sent money to or received money
@@ -192,10 +192,15 @@ Query parameters:
 }
 ```
 
-- `nodes[].risk`: graph risk of that account, 0–100.
+- `nodes[].risk`: average risk score of the transactions that account is in
+  (as sender or receiver), 0–100.
 - `edges[].amount`: total amount sent from `source` to `target`.
 - `edges[].count`: number of transactions between them.
 
 Returns `404 Not Found` if the account has no transactions.
 
-Until this endpoint exists, the frontend can use the example above as mock data.
+The network is built from every transaction scored so far. `depth=1` gives
+the accounts that sent money to or received money from this account;
+`depth=2` also includes their neighbours. `depth` outside 1–2 returns `422`.
+
+Frontend: `getGraph(accountId, depth)` in `frontend/src/api/client.js`.
