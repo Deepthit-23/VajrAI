@@ -23,7 +23,7 @@ SAMPLE_TRANSACTION = {
     "receiver_id": "ACC2002",
     "amount": 12500.0,
     "timestamp": "2026-10-05T02:15:00",
-    "merchant_category": "electronics",
+    "merchant_category": "shopping_net",
     "channel": "online",
 }
 
@@ -139,3 +139,153 @@ def test_graph_rejects_bad_depth():
     with TestClient(app) as client:
         response = client.get("/api/v1/graph/GA", params={"depth": 3})
     assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# /predict-fraud input validation
+# ---------------------------------------------------------------------------
+
+FULL_TRANSACTION = {
+    **SAMPLE_TRANSACTION,
+    "transaction_id": "TXN_FULL",
+    "customer_age": 34,
+    "gender": "F",
+    "city_pop": 150000,
+    "customer_lat": 17.385,
+    "customer_long": 78.4867,
+    "merchant_lat": 19.076,
+    "merchant_long": 72.8777,
+}
+
+
+def test_predict_fraud_accepts_all_optional_fields():
+    with TestClient(app) as client:
+        response = client.post("/api/v1/predict-fraud", json=FULL_TRANSACTION)
+    assert response.status_code == 200
+    assert response.json()["transaction_id"] == "TXN_FULL"
+
+
+def test_predict_fraud_rejects_invalid_gender():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/predict-fraud", json={**FULL_TRANSACTION, "gender": "X"}
+        )
+    assert response.status_code == 422
+
+
+def test_predict_fraud_rejects_out_of_range_location():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/predict-fraud", json={**FULL_TRANSACTION, "customer_lat": 200}
+        )
+    assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# /alerts
+# ---------------------------------------------------------------------------
+
+def _save_scored(transaction_id, level, risk_score):
+    """Store a prediction with a fixed risk level (the models decide it otherwise)."""
+    from backend.app import database
+
+    database.save_prediction(
+        {**SAMPLE_TRANSACTION, "transaction_id": transaction_id},
+        {"M": 1.0, "B": 1.0, "S": 1.0, "G": 1.0},
+        {"R": risk_score, "level": level, "action": "auto_approve"},
+        "test row",
+    )
+
+
+def test_alerts_hide_low_risk_by_default():
+    with TestClient(app) as client:
+        _save_scored("TXN_LOW", "Low", 5.0)
+        _save_scored("TXN_HIGH", "High", 75.0)
+        default = client.get("/api/v1/alerts", params={"limit": 500}).json()
+        with_low = client.get(
+            "/api/v1/alerts", params={"include_low": True, "limit": 500}
+        ).json()
+
+    default_ids = {a["transaction_id"] for a in default}
+    assert "TXN_HIGH" in default_ids
+    assert "TXN_LOW" not in default_ids
+    assert all(a["risk_level"] != "Low" for a in default)
+    assert "TXN_LOW" in {a["transaction_id"] for a in with_low}
+
+
+def test_alerts_limit():
+    with TestClient(app) as client:
+        _save_scored("TXN_LIMIT_1", "High", 70.0)
+        _save_scored("TXN_LIMIT_2", "High", 71.0)
+        response = client.get("/api/v1/alerts", params={"limit": 1})
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_alerts_newest_first():
+    with TestClient(app) as client:
+        _save_scored("TXN_OLDER", "Critical", 90.0)
+        _save_scored("TXN_NEWER", "Critical", 91.0)
+        alerts = client.get("/api/v1/alerts", params={"limit": 2}).json()
+    assert [a["transaction_id"] for a in alerts] == ["TXN_NEWER", "TXN_OLDER"]
+
+
+def test_alerts_rejects_bad_limit():
+    with TestClient(app) as client:
+        assert client.get("/api/v1/alerts", params={"limit": 0}).status_code == 422
+        assert client.get("/api/v1/alerts", params={"limit": 501}).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# /feedback
+# ---------------------------------------------------------------------------
+
+def test_feedback_unknown_transaction_returns_404():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "NEVER_SCORED", "label": "fraud"},
+        )
+    assert response.status_code == 404
+
+
+def test_feedback_rejects_invalid_label():
+    with TestClient(app) as client:
+        client.post("/api/v1/predict-fraud", json=SAMPLE_TRANSACTION)
+        response = client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "TXN_API_TEST", "label": "maybe"},
+        )
+    assert response.status_code == 422
+
+
+def test_feedback_with_note_is_saved():
+    from backend.app import database
+
+    with TestClient(app) as client:
+        client.post("/api/v1/predict-fraud", json=SAMPLE_TRANSACTION)
+        response = client.post(
+            "/api/v1/feedback",
+            json={
+                "transaction_id": "TXN_API_TEST",
+                "label": "genuine",
+                "analyst_note": "Customer confirmed the purchase.",
+            },
+        )
+    assert response.json() == {
+        "status": "saved",
+        "transaction_id": "TXN_API_TEST",
+        "label": "genuine",
+    }
+    with database.get_connection() as conn:
+        row = conn.execute(
+            "SELECT label, analyst_note FROM feedback ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    assert (row["label"], row["analyst_note"]) == ("genuine", "Customer confirmed the purchase.")
+
+
+def test_health_check():
+    with TestClient(app) as client:
+        response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
