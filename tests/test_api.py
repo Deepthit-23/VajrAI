@@ -4,6 +4,8 @@ API tests using FastAPI's TestClient (no running server needed).
 
 import os
 
+import pytest
+
 # Use a separate database file so tests never touch the real fraud.db.
 # This must be set before the app is imported.
 os.environ["DATABASE_URL"] = "sqlite:///./test_fraud.db"
@@ -289,3 +291,39 @@ def test_health_check():
         response = client.get("/")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+def test_predict_fraud_requires_category():
+    body = {k: v for k, v in SAMPLE_TRANSACTION.items() if k != "merchant_category"}
+    with TestClient(app) as client:
+        response = client.post("/api/v1/predict-fraud", json=body)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("category", ["other", "electronics", "GROCERY_POS", ""])
+def test_predict_fraud_rejects_unknown_category(category):
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/predict-fraud",
+            json={**SAMPLE_TRANSACTION, "merchant_category": category},
+        )
+    assert response.status_code == 422
+
+
+def test_every_training_category_is_accepted():
+    import json
+    from pathlib import Path
+
+    cols = json.loads(
+        (Path(__file__).resolve().parents[1] / "models" / "feature_columns.json").read_text()
+    )
+    categories = [c.removeprefix("category_") for c in cols if c.startswith("category_")]
+    assert len(categories) == 14
+    with TestClient(app) as client:
+        for i, category in enumerate(categories):
+            response = client.post(
+                "/api/v1/predict-fraud",
+                json={**SAMPLE_TRANSACTION, "transaction_id": f"TXN_CAT_{i}",
+                      "merchant_category": category},
+            )
+            assert response.status_code == 200, category

@@ -24,7 +24,7 @@ Health check (outside `/api/v1`): `GET http://localhost:8000/` returns
   "transaction_id": "TXN0001",
   "account_id": "ACC1001",
   "receiver_id": "ACC2002",
-  "amount": 12500.0,
+  "amount": 1250.0,
   "timestamp": "2026-10-05T02:15:00",
   "merchant_category": "shopping_net",
   "channel": "online",
@@ -45,9 +45,9 @@ Health check (outside `/api/v1`): `GET http://localhost:8000/` returns
 | `transaction_id`    | string          | yes      | Unique per transaction |
 | `account_id`        | string          | yes      | Sender account |
 | `receiver_id`       | string          | yes      | Receiver account or merchant |
-| `amount`            | number          | yes      | Must be > 0 |
+| `amount`            | number          | yes      | In **US dollars**, must be > 0 (the model was trained on a USD dataset) |
 | `timestamp`         | ISO 8601 string | yes      | Used for `hour`, `day_of_week`, `is_night`, and time since the last transaction |
-| `merchant_category` | string          | no       | One of the categories below; default `"other"` |
+| `merchant_category` | string          | yes      | One of the 14 categories below; anything else returns `422` |
 | `channel`           | string          | no       | Default `"online"`. Not used by the model yet |
 | `customer_age`      | integer 0–120   | no       | Model feature `age` |
 | `gender`            | `"M"` or `"F"`  | no       | Model feature `gender` |
@@ -62,7 +62,8 @@ so a prediction is still returned, but it is less accurate.
 `entertainment`, `food_dining`, `gas_transport`, `grocery_net`,
 `grocery_pos`, `health_fitness`, `home`, `kids_pets`, `misc_net`,
 `misc_pos`, `personal_care`, `shopping_net`, `shopping_pos`, `travel`.
-Any other value is treated as `"other"`.
+Any other value, or a missing category, returns `422`: the model's score
+depends strongly on the category, and it never saw a transaction without one.
 
 **Features computed from the account's history** (not sent by the client):
 `txn_count_1h`, `amount_to_avg_ratio_30d`, `time_delta_seconds`. These are
@@ -134,7 +135,7 @@ Rows are returned newest first. A `limit` outside 1–500 returns `422`.
     "transaction_id": "TXN0001",
     "account_id": "ACC1001",
     "receiver_id": "ACC2002",
-    "amount": 12500.0,
+    "amount": 1250.0,
     "risk_score": 70.25,
     "risk_level": "High",
     "action": "analyst_review",
@@ -206,7 +207,7 @@ Query parameters:
     { "id": "ACC3003", "risk": 88.0, "is_center": false }
   ],
   "edges": [
-    { "source": "ACC1001", "target": "ACC2002", "amount": 12500.0, "count": 3 },
+    { "source": "ACC1001", "target": "ACC2002", "amount": 1250.0, "count": 3 },
     { "source": "ACC3003", "target": "ACC1001", "amount": 4000.0, "count": 1 }
   ]
 }

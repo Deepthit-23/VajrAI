@@ -52,10 +52,11 @@ export const ACTION_META = {
   },
 };
 
+// Amounts are in US dollars (the model was trained on a USD dataset).
 export function formatAmount(value) {
-  return Number(value || 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  return Number(value || 0).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
   });
 }
 
