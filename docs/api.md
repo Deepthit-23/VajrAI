@@ -72,8 +72,9 @@ database.
 
 ### Response `200 OK`
 
-(Example values. `M`, `B` and `G` come from the trained models; `top_drivers`
-and `summary` are still placeholders until `ml/explain.py` is finished.)
+(Example values. `M`, `B`, `G`, and `top_drivers` come from the trained
+models; `summary` uses Groq/Gemini when an API key is configured, or falls
+back to the template below.)
 
 ```json
 {
@@ -83,11 +84,11 @@ and `summary` are still placeholders until `ml/explain.py` is finished.)
   "risk_level": "High",
   "action": "analyst_review",
   "top_drivers": [
-    { "feature": "amount_to_avg_ratio", "value": 5.0, "impact": 0.8 },
-    { "feature": "is_night", "value": 1, "impact": 0.15 },
-    { "feature": "hour", "value": 2, "impact": 0.01 }
+    { "feature": "amt", "value": 1250.0, "impact": 3.918 },
+    { "feature": "category_shopping_net", "value": 1, "impact": -3.83 },
+    { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -1.048 }
   ],
-  "summary": "This transaction was scored mainly because of: amount_to_avg_ratio, is_night, hour. Model score M=100.0, anomaly score B=65.0."
+  "summary": "This transaction was scored mainly because of: amt, category_shopping_net, time_delta_seconds. Model score M=100.0, anomaly score B=65.0."
 }
 ```
 
@@ -142,9 +143,9 @@ Rows are returned newest first. A `limit` outside 1–500 returns `422`.
     "summary": "This transaction was scored mainly because of: ...",
     "created_at": "2026-10-05 02:15:04",
     "top_drivers": [
-      { "feature": "amount_to_avg_ratio", "value": 5.0, "impact": 0.8 },
-      { "feature": "is_night", "value": 1, "impact": 0.15 },
-      { "feature": "hour", "value": 2, "impact": 0.01 }
+      { "feature": "amt", "value": 1250.0, "impact": 3.918 },
+      { "feature": "category_shopping_net", "value": 1, "impact": -3.83 },
+      { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -1.048 }
     ]
   }
 ]
