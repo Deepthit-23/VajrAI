@@ -71,18 +71,39 @@ def get_shap_drivers(feature_dict: dict, top_n: int = 3) -> list:
     explainer = _get_explainer(xgb_model)
     shap_values = explainer.shap_values(row)[0]
 
-    ranked = sorted(
-        zip(feature_cols, shap_values),
-        key=lambda item: abs(float(item[1])),
-        reverse=True,
-    )
+    drivers = _group_drivers(feature_cols, shap_values, row, feature_dict)
+    ranked = sorted(drivers, key=lambda d: abs(d["impact"]), reverse=True)
+    for driver in ranked:
+        driver["impact"] = round(driver["impact"], 3)
+    return ranked[:top_n]
+
+
+# Model columns that describe the same thing for an analyst. Their SHAP values
+# are added together (SHAP values are additive), so the chart shows one
+# "Merchant category" bar instead of e.g. "category_shopping_net = 0".
+AMOUNT_COLUMNS = {"amt", "log_amt"}
+CATEGORY_PREFIX = "category_"
+
+
+def _group_drivers(feature_cols, shap_values, row, feature_dict) -> list:
+    """Turn per-column SHAP values into analyst-readable drivers."""
+    impacts = {}
+    values = {}
+    for name, impact in zip(feature_cols, shap_values):
+        if name in AMOUNT_COLUMNS:
+            key = "amount"
+            values[key] = _to_python_scalar(row["amt"].iloc[0]) if "amt" in row else None
+        elif name.startswith(CATEGORY_PREFIX):
+            key = "merchant_category"
+            values[key] = feature_dict.get("merchant_category") or feature_dict.get("category")
+        else:
+            key = name
+            values[key] = _to_python_scalar(row[name].iloc[0])
+        impacts[key] = impacts.get(key, 0.0) + float(impact)
+
     return [
-        {
-            "feature": name,
-            "value": _to_python_scalar(row[name].iloc[0]),
-            "impact": round(float(impact), 3),
-        }
-        for name, impact in ranked[:top_n]
+        {"feature": key, "value": values[key], "impact": impact}
+        for key, impact in impacts.items()
     ]
 
 

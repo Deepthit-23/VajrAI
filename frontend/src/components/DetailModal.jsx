@@ -4,6 +4,8 @@ import FeedbackPanel from "./FeedbackPanel";
 import { formatAmount, getActionMeta, getRiskStyle } from "../utils/riskStyles";
 
 const DRIVER_LABELS = {
+  amount: "Transaction amount (USD)",
+  merchant_category: "Merchant category",
   amt: "Transaction amount (USD)",
   log_amt: "Transaction amount (log)",
   amount_to_avg_ratio_30d: "Amount vs 30-day average",
@@ -19,6 +21,13 @@ const DRIVER_LABELS = {
   gender: "Customer gender",
   city_pop: "City population",
 };
+
+function driverLabel(feature) {
+  if (DRIVER_LABELS[feature]) return DRIVER_LABELS[feature];
+  // Older alerts may still contain one-hot columns such as category_grocery_pos.
+  if (feature?.startsWith("category_")) return `Category: ${feature.slice(9)}`;
+  return feature;
+}
 
 function formatDriverValue(value) {
   if (value === null || value === undefined || value === "") return "—";
@@ -125,8 +134,11 @@ export default function DetailModal({ alert, onClose }) {
 
           <section>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Top Risk Drivers (SHAP)
+              <h3
+                className="text-xs font-semibold uppercase tracking-wide text-slate-400"
+                title="SHAP impact in log-odds: how much each feature moved the model's fraud score up (+) or down (-)."
+              >
+                Top Risk Drivers (SHAP, log-odds)
               </h3>
               {alert.top_drivers?.length > 0 && (
                 <div className="flex items-center gap-3 text-[11px] text-slate-400">
@@ -160,7 +172,7 @@ export default function DetailModal({ alert, onClose }) {
                         maxImpact > 0
                           ? Math.max(4, Math.round((Math.abs(impact) / maxImpact) * 100))
                           : 0;
-                      const label = DRIVER_LABELS[driver.feature] || driver.feature;
+                      const label = driverLabel(driver.feature);
                       const barColor = isPositive
                         ? "bg-rose-500"
                         : impact < 0
