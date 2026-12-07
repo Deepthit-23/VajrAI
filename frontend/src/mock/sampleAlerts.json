@@ -8,7 +8,12 @@
     "risk_level": "Critical",
     "action": "freeze_account",
     "summary": "Amount is 5x the account average and sent at 2 AM to a highly connected receiver.",
-    "created_at": "2026-10-05 02:15:00"
+    "created_at": "2026-10-05 02:15:00",
+    "top_drivers": [
+      { "feature": "amount_to_avg_ratio_30d", "value": 5.0, "impact": 2.45 },
+      { "feature": "is_night", "value": 1, "impact": 0.92 },
+      { "feature": "distance_km", "value": 621.4, "impact": 0.64 }
+    ]
   },
   {
     "transaction_id": "TXN0002",
@@ -19,7 +24,12 @@
     "risk_level": "High",
     "action": "analyst_review",
     "summary": "Unusually high amount and several transactions in the last hour.",
-    "created_at": "2026-10-05 09:42:10"
+    "created_at": "2026-10-05 09:42:10",
+    "top_drivers": [
+      { "feature": "amt", "value": 740.0, "impact": 1.84 },
+      { "feature": "txn_count_1h", "value": 4, "impact": 0.78 },
+      { "feature": "is_night", "value": 0, "impact": -0.35 }
+    ]
   },
   {
     "transaction_id": "TXN0003",
@@ -30,7 +40,12 @@
     "risk_level": "Medium",
     "action": "otp_verification",
     "summary": "Slightly above-average amount from a new merchant category.",
-    "created_at": "2026-10-05 11:05:33"
+    "created_at": "2026-10-05 11:05:33",
+    "top_drivers": [
+      { "feature": "amount_to_avg_ratio_30d", "value": 2.1, "impact": 0.71 },
+      { "feature": "category_shopping_net", "value": 1, "impact": -0.48 },
+      { "feature": "distance_km", "value": 42.5, "impact": 0.29 }
+    ]
   },
   {
     "transaction_id": "TXN0004",
@@ -41,6 +56,11 @@
     "risk_level": "Low",
     "action": "auto_approve",
     "summary": "Normal amount and time for this account.",
-    "created_at": "2026-10-05 13:20:01"
+    "created_at": "2026-10-05 13:20:01",
+    "top_drivers": [
+      { "feature": "amt", "value": 85.0, "impact": -1.42 },
+      { "feature": "is_night", "value": 0, "impact": -0.61 },
+      { "feature": "distance_km", "value": 4.2, "impact": -0.38 }
+    ]
   }
 ]

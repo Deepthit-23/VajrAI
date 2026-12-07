@@ -3,6 +3,31 @@ import GraphViewer from "./GraphViewer";
 import FeedbackPanel from "./FeedbackPanel";
 import { formatAmount, getActionMeta, getRiskStyle } from "../utils/riskStyles";
 
+const DRIVER_LABELS = {
+  amt: "Transaction amount (USD)",
+  log_amt: "Transaction amount (log)",
+  amount_to_avg_ratio_30d: "Amount vs 30-day average",
+  amount_to_avg_ratio: "Amount vs average",
+  is_night: "Night-time transaction",
+  hour: "Hour of day",
+  day_of_week: "Day of week",
+  distance_km: "Distance to merchant",
+  txn_count_1h: "Transactions in last 1h",
+  txn_count_last_1h: "Transactions in last 1h",
+  time_delta_seconds: "Time since last transaction",
+  age: "Customer age",
+  gender: "Customer gender",
+  city_pop: "City population",
+};
+
+function formatDriverValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  }
+  return String(value);
+}
+
 // Details for one alert: SHAP drivers, LLM summary, graph view and feedback.
 export default function DetailModal({ alert, onClose }) {
   useEffect(() => {
@@ -99,13 +124,85 @@ export default function DetailModal({ alert, onClose }) {
           </section>
 
           <section>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Top Risk Drivers (SHAP)
-            </h3>
-            {/* TODO (Member 3): render a bar chart of top_drivers from /predict-fraud. */}
-            <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 text-sm text-gray-400">
-              SHAP chart placeholder
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Top Risk Drivers (SHAP)
+              </h3>
+              {alert.top_drivers?.length > 0 && (
+                <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-rose-500" />
+                    Increases risk
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Reduces risk
+                  </span>
+                </div>
+              )}
             </div>
+            {!alert.top_drivers || alert.top_drivers.length === 0 ? (
+              <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 text-sm text-slate-400">
+                No driver data
+              </div>
+            ) : (
+              (() => {
+                const maxImpact = Math.max(
+                  ...alert.top_drivers.map((d) => Math.abs(Number(d.impact) || 0)),
+                  0
+                );
+                return (
+                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                    {alert.top_drivers.map((driver, idx) => {
+                      const impact = Number(driver.impact) || 0;
+                      const isPositive = impact > 0;
+                      const widthPct =
+                        maxImpact > 0
+                          ? Math.max(4, Math.round((Math.abs(impact) / maxImpact) * 100))
+                          : 0;
+                      const label = DRIVER_LABELS[driver.feature] || driver.feature;
+                      const barColor = isPositive
+                        ? "bg-rose-500"
+                        : impact < 0
+                          ? "bg-emerald-500"
+                          : "bg-slate-600";
+                      const impactTextColor = isPositive
+                        ? "text-rose-400"
+                        : impact < 0
+                          ? "text-emerald-400"
+                          : "text-slate-400";
+
+                      return (
+                        <div key={`${driver.feature}-${idx}`} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3 text-xs">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="truncate font-medium text-slate-200">
+                                {label}
+                              </span>
+                              <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                                {formatDriverValue(driver.value)}
+                              </span>
+                            </div>
+                            <span
+                              className={`shrink-0 font-mono font-semibold tabular-nums ${impactTextColor}`}
+                            >
+                              {impact > 0 ? "+" : ""}
+                              {impact.toFixed(3)}
+                            </span>
+                          </div>
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
           </section>
 
           <section>
