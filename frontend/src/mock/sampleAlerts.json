@@ -26,7 +26,7 @@
     "summary": "Unusually high amount and several transactions in the last hour.",
     "created_at": "2026-10-05 09:42:10",
     "top_drivers": [
-      { "feature": "amt", "value": 740.0, "impact": 1.84 },
+      { "feature": "amount", "value": 740.0, "impact": 1.84 },
       { "feature": "txn_count_1h", "value": 4, "impact": 0.78 },
       { "feature": "is_night", "value": 0, "impact": -0.35 }
     ]
@@ -58,7 +58,7 @@
     "summary": "Normal amount and time for this account.",
     "created_at": "2026-10-05 13:20:01",
     "top_drivers": [
-      { "feature": "amt", "value": 85.0, "impact": -1.42 },
+      { "feature": "amount", "value": 85.0, "impact": -1.42 },
       { "feature": "is_night", "value": 0, "impact": -0.61 },
       { "feature": "distance_km", "value": 4.2, "impact": -0.38 }
     ]

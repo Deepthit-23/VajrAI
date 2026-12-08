@@ -72,9 +72,28 @@ database.
 
 ### Response `200 OK`
 
-(Example values. `M`, `B`, `G`, and `top_drivers` come from the trained
-models; `summary` uses Groq/Gemini when an API key is configured, or falls
-back to the template below.)
+(Example values. `M`, `B`, `G` and `top_drivers` come from the trained
+models.)
+
+`summary` is two plain-English sentences written by a free LLM from
+`top_drivers` and the component scores: Groq if `GROQ_API_KEY` is set, otherwise
+Gemini if `GEMINI_API_KEY` is set. The LLM only rewords these facts; it does
+not change the score or the level. With no key, or if the call fails or takes
+more than 5 seconds, `summary` is the template sentence
+`"This transaction was scored mainly because of: ..."`. The request never
+fails because of the LLM. `GROQ_MODEL` / `GEMINI_MODEL` in `.env` change the
+model (defaults: `openai/gpt-oss-20b`, `gemini-2.5-flash`).
+
+`top_drivers` are SHAP values from the XGBoost model, in log-odds: positive
+pushes towards fraud, negative towards genuine. Related model columns are
+combined into one driver, so they add up to the same total:
+
+- `amount`: the `amt` and `log_amt` columns; `value` is the amount in USD
+- `merchant_category`: the 14 `category_*` columns; `value` is the category
+
+Other drivers use the model column name (e.g. `hour`, `distance_km`,
+`amount_to_avg_ratio_30d`). Alerts saved before this change may still show
+the old column names.
 
 ```json
 {
@@ -84,11 +103,11 @@ back to the template below.)
   "risk_level": "High",
   "action": "analyst_review",
   "top_drivers": [
-    { "feature": "amt", "value": 1250.0, "impact": 3.918 },
-    { "feature": "category_shopping_net", "value": 1, "impact": -3.83 },
-    { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -1.048 }
+    { "feature": "amount", "value": 1250.0, "impact": 4.566 },
+    { "feature": "hour", "value": 2, "impact": 0.682 },
+    { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -0.671 }
   ],
-  "summary": "This transaction was scored mainly because of: amt, category_shopping_net, time_delta_seconds. Model score M=100.0, anomaly score B=65.0."
+  "summary": "The large amount and the late-night hour raised the fraud score, while the time since the account's previous transaction lowered it. The high scores are fraud model 100.0 and anomaly 65.0."
 }
 ```
 
@@ -152,9 +171,9 @@ Rows are returned newest first. A `limit` outside 1–500 returns `422`.
     "summary": "This transaction was scored mainly because of: ...",
     "created_at": "2026-10-05 02:15:04",
     "top_drivers": [
-      { "feature": "amt", "value": 1250.0, "impact": 3.918 },
-      { "feature": "category_shopping_net", "value": 1, "impact": -3.83 },
-      { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -1.048 }
+      { "feature": "amount", "value": 1250.0, "impact": 4.566 },
+      { "feature": "hour", "value": 2, "impact": 0.682 },
+      { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -0.671 }
     ]
   }
 ]

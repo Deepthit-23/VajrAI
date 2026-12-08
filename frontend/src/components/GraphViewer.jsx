@@ -37,12 +37,13 @@ function buildFallbackGraph(accountId, receiverId) {
   };
 }
 
+// Same bands as ml/risk.py: Low <= 30 < Medium <= 60 < High <= 85 < Critical.
 function getRiskNodeColor(risk) {
   const score = Number(risk) || 0;
-  if (score < 30) return "#34d399"; // green
-  if (score < 60) return "#fbbf24"; // yellow
-  if (score < 85) return "#fb923c"; // orange
-  return "#fb7185"; // red
+  if (score <= 30) return "#34d399"; // green  - Low
+  if (score <= 60) return "#fbbf24"; // yellow - Medium
+  if (score <= 85) return "#fb923c"; // orange - High
+  return "#fb7185"; // red    - Critical
 }
 
 function getEdgeWidth(amount) {
@@ -206,19 +207,19 @@ export default function GraphViewer({ accountId, receiverId }) {
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            &lt;30
+            ≤30
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-amber-400" />
-            30–59
+            31–60
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-orange-400" />
-            60–84
+            61–85
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-rose-400" />
-            85+
+            &gt;85
           </span>
         </div>
         <div className="flex items-center gap-3">
