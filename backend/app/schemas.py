@@ -123,6 +123,8 @@ class AlertOut(BaseModel):
     summary: str
     created_at: str
     top_drivers: List[Driver] = []
+    review_label: Optional[Literal["fraud", "genuine"]] = None
+    reviewed_at: Optional[str] = None
 
 
 class GraphNode(BaseModel):

@@ -241,6 +241,69 @@ def test_alerts_rejects_bad_limit():
         assert client.get("/api/v1/alerts", params={"limit": 501}).status_code == 422
 
 
+def test_alerts_include_review_label_after_feedback():
+    with TestClient(app) as client:
+        _save_scored("TXN_REV_1", "High", 75.0)
+        before = client.get("/api/v1/alerts", params={"limit": 500}).json()
+        row_before = next(a for a in before if a["transaction_id"] == "TXN_REV_1")
+        assert row_before["review_label"] is None
+        assert row_before["reviewed_at"] is None
+
+        fb = client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "TXN_REV_1", "label": "fraud"},
+        )
+        assert fb.status_code == 200
+
+        after = client.get("/api/v1/alerts", params={"limit": 500}).json()
+        row_after = next(a for a in after if a["transaction_id"] == "TXN_REV_1")
+        assert row_after["review_label"] == "fraud"
+        assert isinstance(row_after["reviewed_at"], str) and row_after["reviewed_at"]
+
+
+def test_alerts_return_latest_review_label():
+    with TestClient(app) as client:
+        _save_scored("TXN_REV_LATEST", "High", 78.0)
+        client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "TXN_REV_LATEST", "label": "fraud"},
+        )
+        client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "TXN_REV_LATEST", "label": "genuine"},
+        )
+        alerts = client.get("/api/v1/alerts", params={"limit": 500}).json()
+
+    matching = [a for a in alerts if a["transaction_id"] == "TXN_REV_LATEST"]
+    assert len(matching) == 1
+    assert matching[0]["review_label"] == "genuine"
+
+
+def test_alerts_reviewed_filter():
+    with TestClient(app) as client:
+        _save_scored("TXN_REV_DONE", "High", 80.0)
+        _save_scored("TXN_REV_PEND", "High", 81.0)
+        client.post(
+            "/api/v1/feedback",
+            json={"transaction_id": "TXN_REV_DONE", "label": "fraud"},
+        )
+        pending = client.get(
+            "/api/v1/alerts", params={"reviewed": False, "limit": 500}
+        ).json()
+        reviewed = client.get(
+            "/api/v1/alerts", params={"reviewed": True, "limit": 500}
+        ).json()
+
+    pending_ids = {a["transaction_id"] for a in pending}
+    reviewed_ids = {a["transaction_id"] for a in reviewed}
+    assert "TXN_REV_PEND" in pending_ids
+    assert "TXN_REV_DONE" not in pending_ids
+    assert all(a["review_label"] is None for a in pending)
+    assert "TXN_REV_DONE" in reviewed_ids
+    assert "TXN_REV_PEND" not in reviewed_ids
+    assert all(a["review_label"] in {"fraud", "genuine"} for a in reviewed)
+
+
 # ---------------------------------------------------------------------------
 # /feedback
 # ---------------------------------------------------------------------------

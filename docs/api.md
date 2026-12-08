@@ -152,6 +152,7 @@ Query parameters:
 | Name          | Default | Description                              |
 |---------------|---------|------------------------------------------|
 | `include_low` | `false` | Also include Low-risk (auto-approved) rows |
+| `reviewed`    | omitted | `true` for reviewed only, `false` for pending only; omit for both |
 | `limit`       | `50`    | Max rows to return (1–500)               |
 
 Rows are returned newest first. A `limit` outside 1–500 returns `422`.
@@ -174,14 +175,17 @@ Rows are returned newest first. A `limit` outside 1–500 returns `422`.
       { "feature": "amount", "value": 1250.0, "impact": 4.566 },
       { "feature": "hour", "value": 2, "impact": 0.682 },
       { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -0.671 }
-    ]
+    ],
+    "review_label": "fraud",
+    "reviewed_at": "2026-10-05 02:20:11"
   }
 ]
 ```
 
 `top_drivers` is the same list `/predict-fraud` returned for that
 transaction (see above). It is `[]` for transactions scored before drivers
-were saved.
+were saved. `review_label` (`"fraud"`, `"genuine"`, or `null`) and `reviewed_at`
+reflect the latest feedback saved for that transaction.
 
 ---
 

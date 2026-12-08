@@ -157,6 +157,10 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_feedback_txn_id "
+            "ON feedback(transaction_id, id)"
+        )
 
 
 def save_prediction(
@@ -202,18 +206,39 @@ def _insert_prediction(transaction, scores, risk, summary, top_drivers) -> None:
         )
 
 
-def get_alerts(levels: list, limit: int = 50) -> list:
-    """Return the latest predictions whose risk level is in `levels`."""
+def get_alerts(levels: list, limit: int = 50, reviewed: bool | None = None) -> list:
+    """
+    Return the latest predictions whose risk level is in `levels`.
+
+    Joins the latest feedback row (highest feedback.id) per transaction so each
+    alert includes `review_label` ("fraud", "genuine", or None) and `reviewed_at`.
+    When `reviewed` is True/False, filter to reviewed or pending alerts only.
+    """
     placeholders = ", ".join("?" for _ in levels)
+    where_clauses = [f"p.risk_level IN ({placeholders})"]
+    if reviewed is True:
+        where_clauses.append("f.id IS NOT NULL")
+    elif reviewed is False:
+        where_clauses.append("f.id IS NULL")
+    where_sql = " AND ".join(where_clauses)
+
     with get_connection() as conn:
         rows = conn.execute(
             f"""
-            SELECT transaction_id, account_id, receiver_id, amount,
-                   risk_score, risk_level, action, summary, created_at,
-                   top_drivers_json
-            FROM predictions
-            WHERE risk_level IN ({placeholders})
-            ORDER BY id DESC
+            SELECT p.transaction_id, p.account_id, p.receiver_id, p.amount,
+                   p.risk_score, p.risk_level, p.action, p.summary, p.created_at,
+                   p.top_drivers_json,
+                   f.label AS review_label,
+                   f.created_at AS reviewed_at
+            FROM predictions p
+            LEFT JOIN feedback f
+              ON f.id = (
+                  SELECT MAX(f2.id)
+                  FROM feedback f2
+                  WHERE f2.transaction_id = p.transaction_id
+              )
+            WHERE {where_sql}
+            ORDER BY p.id DESC
             LIMIT ?
             """,
             (*levels, limit),
