@@ -81,6 +81,28 @@ def _backfill_txn_timestamps(conn) -> None:
         )
 
 
+class DuplicateTransactionError(Exception):
+    """Raised by save_prediction() when the transaction_id is already stored."""
+
+
+def _make_transaction_ids_unique(conn) -> None:
+    """
+    Allow each transaction_id only once.
+
+    Databases made before this rule may have the same transaction stored more
+    than once (e.g. the Score button pressed twice). Keep the first row of each
+    ID, then add the unique index so it cannot happen again.
+    """
+    conn.execute(
+        "DELETE FROM predictions WHERE id NOT IN "
+        "(SELECT MIN(id) FROM predictions GROUP BY transaction_id)"
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_predictions_txn "
+        "ON predictions(transaction_id)"
+    )
+
+
 def init_db() -> None:
     """Create the tables if they do not exist yet."""
     with get_connection() as conn:
@@ -123,6 +145,7 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_predictions_receiver_time "
             "ON predictions(receiver_id, txn_timestamp)"
         )
+        _make_transaction_ids_unique(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS feedback (
@@ -143,7 +166,18 @@ def save_prediction(
     summary: str,
     top_drivers: list = None,
 ) -> None:
-    """Store one prediction result, including its SHAP drivers."""
+    """
+    Store one prediction result, including its SHAP drivers.
+
+    Raises DuplicateTransactionError if this transaction_id is already stored.
+    """
+    try:
+        _insert_prediction(transaction, scores, risk, summary, top_drivers)
+    except sqlite3.IntegrityError as exc:
+        raise DuplicateTransactionError(transaction["transaction_id"]) from exc
+
+
+def _insert_prediction(transaction, scores, risk, summary, top_drivers) -> None:
     with get_connection() as conn:
         conn.execute(
             """

@@ -63,10 +63,13 @@ def test_feedback_after_prediction():
 
 def test_alerts_include_top_drivers():
     with TestClient(app) as client:
-        predicted = client.post("/api/v1/predict-fraud", json=SAMPLE_TRANSACTION).json()
+        predicted = client.post(
+            "/api/v1/predict-fraud",
+            json={**SAMPLE_TRANSACTION, "transaction_id": "TXN_DRIVERS"},
+        ).json()
         alerts = client.get("/api/v1/alerts", params={"include_low": True}).json()
 
-    alert = next(a for a in alerts if a["transaction_id"] == "TXN_API_TEST")
+    alert = next(a for a in alerts if a["transaction_id"] == "TXN_DRIVERS")
     assert alert["top_drivers"] == predicted["top_drivers"]
 
 
@@ -327,3 +330,118 @@ def test_every_training_category_is_accepted():
                       "merchant_category": category},
             )
             assert response.status_code == 200, category
+
+
+# ---------------------------------------------------------------------------
+# Duplicate transaction IDs and invalid transactions
+# ---------------------------------------------------------------------------
+
+def _count_rows(transaction_id):
+    from backend.app.database import get_connection
+
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM predictions WHERE transaction_id = ?", (transaction_id,)
+        ).fetchone()[0]
+
+
+def test_same_transaction_id_twice_returns_409():
+    body = {**SAMPLE_TRANSACTION, "transaction_id": "TXN_DUP"}
+    with TestClient(app) as client:
+        first = client.post("/api/v1/predict-fraud", json=body)
+        second = client.post("/api/v1/predict-fraud", json=body)
+        alerts = client.get("/api/v1/alerts", params={"include_low": True, "limit": 500}).json()
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+    assert second.json()["detail"] == "Transaction already scored"
+    assert _count_rows("TXN_DUP") == 1
+    assert sum(a["transaction_id"] == "TXN_DUP" for a in alerts) == 1
+
+
+def test_save_prediction_rejects_duplicate_id():
+    from backend.app import database
+
+    with TestClient(app):
+        _save_scored("TXN_DUP_DB", "High", 70.0)
+        with pytest.raises(database.DuplicateTransactionError):
+            _save_scored("TXN_DUP_DB", "High", 70.0)
+    assert _count_rows("TXN_DUP_DB") == 1
+
+
+def test_init_db_removes_old_duplicates(tmp_path, monkeypatch):
+    """A database from before the unique rule keeps the first row of each ID."""
+    import sqlite3
+
+    from backend.app import database
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE predictions (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "transaction_id TEXT NOT NULL, account_id TEXT, receiver_id TEXT, amount REAL, "
+        "score_m REAL, score_b REAL, score_s REAL, score_g REAL, risk_score REAL, "
+        "risk_level TEXT, action TEXT, summary TEXT, transaction_json TEXT, "
+        "created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+    )
+    for txn_id, summary in [("OLD1", "first"), ("OLD1", "second"), ("OLD2", "only")]:
+        conn.execute(
+            "INSERT INTO predictions (transaction_id, summary) VALUES (?, ?)",
+            (txn_id, summary),
+        )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")
+    database.init_db()
+
+    with database.get_connection() as conn:
+        rows = conn.execute(
+            "SELECT transaction_id, summary FROM predictions ORDER BY id"
+        ).fetchall()
+    assert [tuple(r) for r in rows] == [("OLD1", "first"), ("OLD2", "only")]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"transaction_id": ""},
+        {"transaction_id": "   "},
+        {"account_id": ""},
+        {"receiver_id": ""},
+        {"receiver_id": "ACC1001"},          # same as account_id: paying yourself
+        {"receiver_id": " ACC1001 "},        # the same after removing spaces
+        {"timestamp": "2099-01-01T00:00:00"},
+        {"timestamp": "2099-01-01T00:00:00+05:30"},
+    ],
+)
+def test_predict_fraud_rejects_invalid_transaction(changes):
+    body = {**SAMPLE_TRANSACTION, "transaction_id": "TXN_INVALID", **changes}
+    with TestClient(app) as client:
+        response = client.post("/api/v1/predict-fraud", json=body)
+    assert response.status_code == 422
+    assert _count_rows(body["transaction_id"].strip()) == 0
+
+
+def test_predict_fraud_strips_spaces_from_ids():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/predict-fraud",
+            json={**SAMPLE_TRANSACTION, "transaction_id": "  TXN_SPACES  ",
+                  "account_id": " ACC_S ", "receiver_id": " RCV_S "},
+        )
+    assert response.status_code == 200
+    assert response.json()["transaction_id"] == "TXN_SPACES"
+    assert _count_rows("TXN_SPACES") == 1
+
+
+def test_predict_fraud_accepts_a_recent_timestamp():
+    from datetime import datetime
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/predict-fraud",
+            json={**SAMPLE_TRANSACTION, "transaction_id": "TXN_NOW",
+                  "timestamp": datetime.now().isoformat(timespec="seconds")},
+        )
+    assert response.status_code == 200

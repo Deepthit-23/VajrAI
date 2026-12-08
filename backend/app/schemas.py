@@ -5,10 +5,17 @@ These are the shared contract between the backend, the ML modules and
 the frontend. Change them only after the team agrees.
 """
 
-from datetime import datetime
-from typing import List, Literal, Optional, Union
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+# An ID: surrounding spaces are removed, and it cannot be empty.
+NonEmptyId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+# How far in the future a timestamp may be. One day covers every time zone
+# difference between the client and the server.
+MAX_FUTURE_SKEW = timedelta(days=1)
 
 RiskLevel = Literal["Low", "Medium", "High", "Critical"]
 
@@ -28,9 +35,9 @@ class TransactionIn(BaseModel):
     on (see models/feature_columns.json). They are optional: when one is
     missing, ml/features.py falls back to a default value.
     """
-    transaction_id: str = Field(..., examples=["TXN0001"])
-    account_id: str = Field(..., examples=["ACC1001"])
-    receiver_id: str = Field(..., examples=["ACC2002"])
+    transaction_id: NonEmptyId = Field(..., examples=["TXN0001"])
+    account_id: NonEmptyId = Field(..., examples=["ACC1001"])
+    receiver_id: NonEmptyId = Field(..., examples=["ACC2002"])
     # In US dollars: the model was trained on the Sparkov dataset, which is in USD.
     amount: float = Field(..., gt=0, examples=[125.0])
     timestamp: datetime = Field(..., examples=["2026-10-05T02:15:00"])
@@ -49,6 +56,26 @@ class TransactionIn(BaseModel):
     customer_long: Optional[float] = Field(None, ge=-180, le=180, examples=[78.4867])
     merchant_lat: Optional[float] = Field(None, ge=-90, le=90, examples=[19.076])
     merchant_long: Optional[float] = Field(None, ge=-180, le=180, examples=[72.8777])
+
+    @field_validator("timestamp")
+    @classmethod
+    def timestamp_not_in_future(cls, value: datetime) -> datetime:
+        """A transaction cannot happen more than a day from now."""
+        # Times without a time zone are compared as UTC.
+        if value.tzinfo is None:
+            as_utc = value.replace(tzinfo=timezone.utc)
+        else:
+            as_utc = value.astimezone(timezone.utc)
+        if as_utc > datetime.now(timezone.utc) + MAX_FUTURE_SKEW:
+            raise ValueError("timestamp cannot be in the future")
+        return value
+
+    @model_validator(mode="after")
+    def receiver_is_not_sender(self) -> "TransactionIn":
+        """Paying your own account is not a transfer the model can score."""
+        if self.receiver_id == self.account_id:
+            raise ValueError("receiver_id must be different from account_id")
+        return self
 
 
 class ComponentScores(BaseModel):

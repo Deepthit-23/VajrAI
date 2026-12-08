@@ -42,11 +42,11 @@ Health check (outside `/api/v1`): `GET http://localhost:8000/` returns
 
 | Field               | Type            | Required | Notes |
 |---------------------|-----------------|----------|-------|
-| `transaction_id`    | string          | yes      | Unique per transaction |
-| `account_id`        | string          | yes      | Sender account |
-| `receiver_id`       | string          | yes      | Receiver account or merchant |
+| `transaction_id`    | string          | yes      | Unique per transaction; sending an ID that was already scored returns `409` |
+| `account_id`        | string          | yes      | Sender account; not empty |
+| `receiver_id`       | string          | yes      | Receiver account or merchant; not empty and not the same as `account_id` |
 | `amount`            | number          | yes      | In **US dollars**, must be > 0 (the model was trained on a USD dataset) |
-| `timestamp`         | ISO 8601 string | yes      | Used for `hour`, `day_of_week`, `is_night`, and time since the last transaction |
+| `timestamp`         | ISO 8601 string | yes      | Used for `hour`, `day_of_week`, `is_night`, and time since the last transaction. At most 1 day in the future (times without a time zone are read as UTC) |
 | `merchant_category` | string          | yes      | One of the 14 categories below; anything else returns `422` |
 | `channel`           | string          | no       | Default `"online"`. Not used by the model yet |
 | `customer_age`      | integer 0–120   | no       | Model feature `age` |
@@ -111,9 +111,18 @@ Override rules can raise `risk_level` and `action` (never lower them):
 different accounts paid it in the last hour, and how many of its payments in
 the last 30 days the model flagged. A receiver with no history gets `G = 0`.
 
+Spaces around `transaction_id`, `account_id` and `receiver_id` are removed
+before anything else.
+
 Invalid input returns `422 Unprocessable Entity`, for example: a missing
-required field, `amount` ≤ 0, `gender` other than `"M"`/`"F"`,
-`customer_age` outside 0–120, or a latitude/longitude out of range.
+required field, an empty ID, `receiver_id` equal to `account_id`, a
+`timestamp` more than 1 day in the future, `amount` ≤ 0, `gender` other than
+`"M"`/`"F"`, `customer_age` outside 0–120, or a latitude/longitude out of range.
+
+A `transaction_id` that was already scored returns `409 Conflict` with
+`{"detail": "Transaction already scored"}`. Nothing is saved, and the models
+are not run again. Each transaction is stored once, so it appears once in
+`/alerts` and is counted once in `/graph`.
 
 ---
 
