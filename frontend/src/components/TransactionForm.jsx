@@ -180,9 +180,16 @@ export default function TransactionForm({ onScored, onViewAlerts, includeLow, on
     if (!form.transaction_id.trim()) return "Transaction ID is required.";
     if (!form.account_id.trim()) return "Account ID is required.";
     if (!form.receiver_id.trim()) return "Receiver ID is required.";
+    if (form.receiver_id.trim() === form.account_id.trim()) {
+      return "Receiver must be a different account from the sender.";
+    }
     const amt = Number(form.amount);
     if (!Number.isFinite(amt) || amt <= 0) return "Amount must be greater than 0.";
     if (!form.timestamp) return "Timestamp is required.";
+    // The API rejects times more than a day ahead (allows for time zones).
+    if (new Date(form.timestamp).getTime() > Date.now() + 24 * 60 * 60 * 1000) {
+      return "Timestamp cannot be in the future.";
+    }
     if (!MERCHANT_CATEGORIES.includes(form.merchant_category)) {
       return "Choose a merchant category.";
     }
