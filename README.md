@@ -136,7 +136,8 @@ pip install -r requirements.txt
 
 # 2. Environment variables
 copy .env.example .env          # Windows  (cp on macOS / Linux)
-# then add your GROQ_API_KEY or GEMINI_API_KEY
+# then add your GROQ_API_KEY (free at console.groq.com) or GEMINI_API_KEY.
+# Without a key, summaries use a template sentence. Tests never call the LLM.
 
 # 3. Start the backend  →  http://localhost:8000/docs
 uvicorn backend.app.main:app --reload
