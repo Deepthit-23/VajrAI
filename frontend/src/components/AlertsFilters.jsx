@@ -20,6 +20,8 @@ export default function AlertsFilters({
   onSortByChange,
   includeLow,
   onIncludeLowChange,
+  pendingOnly,
+  onPendingOnlyChange,
   onClear,
   levelCounts,
   filteredCount,
@@ -30,7 +32,8 @@ export default function AlertsFilters({
     riskLevel !== "All" ||
     actionFilter !== "All" ||
     sortBy !== "newest" ||
-    includeLow;
+    includeLow ||
+    pendingOnly;
 
   return (
     <div className="mb-4 rounded-2xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg backdrop-blur-md">
@@ -72,24 +75,45 @@ export default function AlertsFilters({
           })}
         </div>
 
-        <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-xs font-medium text-slate-300">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={includeLow}
-            onClick={() => onIncludeLowChange(!includeLow)}
-            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/30 ${
-              includeLow ? "bg-cyan-500" : "bg-slate-700"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                includeLow ? "translate-x-4" : "translate-x-0"
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-xs font-medium text-slate-300">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pendingOnly}
+              onClick={() => onPendingOnlyChange(!pendingOnly)}
+              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/30 ${
+                pendingOnly ? "bg-cyan-500" : "bg-slate-700"
               }`}
-            />
-          </button>
-          <span>Include Low Risk</span>
-        </label>
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                  pendingOnly ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </button>
+            <span>Pending only</span>
+          </label>
+
+          <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-xs font-medium text-slate-300">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeLow}
+              onClick={() => onIncludeLowChange(!includeLow)}
+              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/30 ${
+                includeLow ? "bg-cyan-500" : "bg-slate-700"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                  includeLow ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </button>
+            <span>Include Low Risk</span>
+          </label>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-12">

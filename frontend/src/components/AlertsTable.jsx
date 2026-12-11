@@ -1,4 +1,4 @@
-import { formatAmount, getActionMeta, getRiskStyle } from "../utils/riskStyles";
+import { formatAmount, getActionMeta, getReviewMeta, getRiskStyle } from "../utils/riskStyles";
 
 function RiskBadge({ level }) {
   const style = getRiskStyle(level);
@@ -16,6 +16,18 @@ function ActionBadge({ action }) {
   const info = getActionMeta(action);
   return (
     <span className={`inline-flex rounded-md px-2.5 py-0.5 text-xs font-medium ${info.style}`}>
+      {info.label}
+    </span>
+  );
+}
+
+function ReviewBadge({ label }) {
+  const info = getReviewMeta(label);
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${info.style}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${info.dot}`} />
       {info.label}
     </span>
   );
@@ -56,6 +68,7 @@ export default function AlertsTable({ alerts, totalCount = 0, onSelect }) {
               <th className="px-5 py-3.5">Risk Index</th>
               <th className="px-5 py-3.5">Severity</th>
               <th className="px-5 py-3.5">Action</th>
+              <th className="px-5 py-3.5">Review</th>
               <th className="px-5 py-3.5">Timestamp</th>
               <th className="px-5 py-3.5 text-right">Inspect</th>
             </tr>
@@ -101,6 +114,9 @@ export default function AlertsTable({ alerts, totalCount = 0, onSelect }) {
                   </td>
                   <td className="px-5 py-3.5">
                     <ActionBadge action={alert.action} />
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <ReviewBadge label={alert.review_label} />
                   </td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-xs tabular-nums text-slate-400">
                     {alert.created_at}

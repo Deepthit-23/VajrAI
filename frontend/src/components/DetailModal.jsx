@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import GraphViewer from "./GraphViewer";
 import FeedbackPanel from "./FeedbackPanel";
-import { formatAmount, getActionMeta, getRiskStyle } from "../utils/riskStyles";
+import { formatAmount, getActionMeta, getReviewMeta, getRiskStyle } from "../utils/riskStyles";
 
 const DRIVER_LABELS = {
   amount: "Transaction amount (USD)",
@@ -38,7 +38,7 @@ function formatDriverValue(value) {
 }
 
 // Details for one alert: SHAP drivers, LLM summary, graph view and feedback.
-export default function DetailModal({ alert, onClose }) {
+export default function DetailModal({ alert, onClose, onFeedbackSaved }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose();
@@ -49,6 +49,7 @@ export default function DetailModal({ alert, onClose }) {
 
   const riskStyle = getRiskStyle(alert.risk_level);
   const actionMeta = getActionMeta(alert.action);
+  const reviewMeta = getReviewMeta(alert.review_label);
 
   return (
     <div
@@ -73,6 +74,12 @@ export default function DetailModal({ alert, onClose }) {
               </span>
               <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${actionMeta.style}`}>
                 {actionMeta.label}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${reviewMeta.style}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${reviewMeta.dot}`} />
+                {reviewMeta.label}
               </span>
             </div>
             <p className="mt-1 text-xs tabular-nums text-slate-400">
@@ -226,7 +233,12 @@ export default function DetailModal({ alert, onClose }) {
             </div>
           </section>
 
-          <FeedbackPanel transactionId={alert.transaction_id} />
+          <FeedbackPanel
+            transactionId={alert.transaction_id}
+            reviewLabel={alert.review_label}
+            reviewedAt={alert.reviewed_at}
+            onFeedbackSaved={onFeedbackSaved}
+          />
         </div>
       </div>
     </div>

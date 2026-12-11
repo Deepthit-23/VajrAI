@@ -73,6 +73,29 @@ export function getRiskStyle(level) {
   );
 }
 
+export const REVIEW_META = {
+  fraud: {
+    label: "Fraud",
+    style: "bg-rose-500/15 text-rose-300 ring-1 ring-inset ring-rose-400/30",
+    dot: "bg-rose-400",
+  },
+  genuine: {
+    label: "Genuine",
+    style: "bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/30",
+    dot: "bg-emerald-400",
+  },
+};
+
+export function getReviewMeta(reviewLabel) {
+  return (
+    REVIEW_META[reviewLabel] || {
+      label: "Pending",
+      style: "bg-slate-800/90 text-slate-300 ring-1 ring-inset ring-slate-700",
+      dot: "bg-slate-400",
+    }
+  );
+}
+
 export function getActionMeta(action) {
   return (
     ACTION_META[action] || {

@@ -15,22 +15,27 @@ export default function App() {
   const [selected, setSelected] = useState(null);
 
   const [includeLow, setIncludeLow] = useState(false);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [riskLevel, setRiskLevel] = useState("All");
   const [actionFilter, setActionFilter] = useState("All");
   const [sortBy, setSortBy] = useState("newest");
 
-  const fetchAlerts = useCallback((showLow) => {
+  const fetchAlerts = useCallback((showLow, onlyPending) => {
     setLoading(true);
-    getAlerts({ include_low: showLow, limit: 100 })
+    const params = { include_low: showLow, limit: 100 };
+    if (onlyPending) {
+      params.reviewed = false;
+    }
+    getAlerts(params)
       .then((data) => {
         setAlerts(data);
         setUsingMock(false);
       })
       .catch(() => {
-        const mockData = showLow
-          ? sampleAlerts
-          : sampleAlerts.filter((a) => a.risk_level !== "Low");
+        const mockData = sampleAlerts.filter(
+          (a) => (showLow || a.risk_level !== "Low") && (!onlyPending || !a.review_label)
+        );
         setAlerts(mockData);
         setUsingMock(true);
       })
@@ -38,12 +43,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetchAlerts(includeLow);
-  }, [fetchAlerts, includeLow]);
+    fetchAlerts(includeLow, pendingOnly);
+  }, [fetchAlerts, includeLow, pendingOnly]);
 
   const filteredAlerts = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = alerts.filter((alert) => {
+      if (pendingOnly && alert.review_label) return false;
       if (riskLevel !== "All" && alert.risk_level !== riskLevel) return false;
       if (actionFilter !== "All" && alert.action !== actionFilter) return false;
       if (query) {
@@ -62,7 +68,7 @@ export default function App() {
       return [...list].sort((a, b) => b.amount - a.amount);
     }
     return list;
-  }, [alerts, search, riskLevel, actionFilter, sortBy]);
+  }, [alerts, pendingOnly, search, riskLevel, actionFilter, sortBy]);
 
   const stats = useMemo(() => {
     const count = alerts.length;
@@ -91,6 +97,22 @@ export default function App() {
     setActionFilter("All");
     setSortBy("newest");
     setIncludeLow(false);
+    setPendingOnly(false);
+  };
+
+  const handleFeedbackSaved = (transactionId, label, reviewedAt) => {
+    setAlerts((prev) =>
+      prev.map((a) =>
+        a.transaction_id === transactionId
+          ? { ...a, review_label: label, reviewed_at: reviewedAt }
+          : a
+      )
+    );
+    setSelected((prev) =>
+      prev && prev.transaction_id === transactionId
+        ? { ...prev, review_label: label, reviewed_at: reviewedAt }
+        : prev
+    );
   };
 
   return (
@@ -188,7 +210,7 @@ export default function App() {
             )}
             <button
               type="button"
-              onClick={() => fetchAlerts(includeLow)}
+              onClick={() => fetchAlerts(includeLow, pendingOnly)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-60"
             >
@@ -331,6 +353,8 @@ export default function App() {
                 onSortByChange={setSortBy}
                 includeLow={includeLow}
                 onIncludeLowChange={setIncludeLow}
+                pendingOnly={pendingOnly}
+                onPendingOnlyChange={setPendingOnly}
                 onClear={handleClearFilters}
                 levelCounts={stats.levelCounts}
                 filteredCount={filteredAlerts.length}
@@ -347,7 +371,7 @@ export default function App() {
         ) : (
           <TransactionForm
             includeLow={includeLow}
-            onScored={() => fetchAlerts(includeLow)}
+            onScored={() => fetchAlerts(includeLow, pendingOnly)}
             onViewAlerts={() => setActiveTab("triage")}
             onEnableLowAndView={() => {
               setIncludeLow(true);
@@ -357,7 +381,11 @@ export default function App() {
         )}
 
         {selected && (
-          <DetailModal alert={selected} onClose={() => setSelected(null)} />
+          <DetailModal
+            alert={selected}
+            onClose={() => setSelected(null)}
+            onFeedbackSaved={handleFeedbackSaved}
+          />
         )}
       </main>
     </div>
