@@ -108,7 +108,6 @@ def _get_account_history_stats(
     if not account_id or account_id == "unknown":
         return _cold_start_history()
 
-    cutoff_1h = current_ts - timedelta(hours=1)
     cutoff_30d = current_ts - timedelta(days=30)
 
     try:
@@ -121,6 +120,16 @@ def _get_account_history_stats(
     except sqlite3.Error:
         return _cold_start_history()
 
+    return history_stats(history, current_ts, current_amt)
+
+
+def history_stats(history: dict, current_ts: datetime, current_amt: float) -> dict:
+    """
+    The rolling features for one payment, from a get_account_history() result.
+    Shared by live scoring (above) and the attack lab (ml/lab.py), so both use
+    exactly the same calculation.
+    """
+    cutoff_1h = current_ts - timedelta(hours=1)
     if history["last_timestamp"] is None:
         return _cold_start_history()
 

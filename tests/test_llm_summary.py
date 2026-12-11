@@ -86,12 +86,12 @@ def test_prompt_uses_readable_drivers_and_scores(monkeypatch, calls):
     explain_mod.generate_llm_summary(DRIVERS, SCORES)
 
     prompt = calls[0]["json"]["messages"][1]["content"]
-    assert "amount (USD) = 1250.0: raised the fraud score" in prompt
-    assert "merchant category = shopping_net: lowered the fraud score" in prompt
+    assert "amount = $1,250.00: raised the fraud score" in prompt
+    assert "merchant category = shopping net: lowered the fraud score" in prompt
     assert "category_" not in prompt and "amt" not in prompt
     # Only scores of 50 or more are listed as high (M = 92.5, B = 70.1).
     high = prompt.split("HIGH SCORES")[1]
-    assert "fraud model = 92.5" in high and "anomaly" in high
+    assert "fraud model = 92" in high and "anomaly" in high
     assert "velocity" not in high and "network" not in high
 
 

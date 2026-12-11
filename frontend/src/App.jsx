@@ -1,393 +1,326 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAlerts } from "./api/client";
-import sampleAlerts from "./mock/sampleAlerts.json";
-import AlertsFilters from "./components/AlertsFilters";
-import AlertsTable from "./components/AlertsTable";
-import DetailModal from "./components/DetailModal";
-import TransactionForm from "./components/TransactionForm";
-import { formatAmount } from "./utils/riskStyles";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { checkLedger, errorText, getAlerts, getLabInput } from "./api/client";
+import AddressFile from "./components/AddressFile";
+import CaseFile from "./components/CaseFile";
+import LiveFile from "./components/LiveFile";
+import ScoreForm from "./components/ScoreForm";
+import { money, toLabInput } from "./lib/format";
+import useLive from "./lib/useLive";
+import useReplay from "./lib/useReplay";
+import Cases from "./views/Cases";
+import Duel from "./views/Duel";
+import Live from "./views/Live";
+import Proof from "./views/Proof";
+import RealCards from "./views/RealCards";
+import Storm from "./views/Storm";
+import Terrain, { START } from "./views/Terrain";
+import Thief from "./views/Thief";
+
+const MAIN = {
+  live: "Live payments",
+  cases: "Review desk",
+  cards: "Real card test",
+  proof: "Evidence",
+};
+// Built on simulated card data, so they are kept apart from the real thing.
+const SIMULATIONS = {
+  storm: "Replay map",
+  terrain: "Risk terrain",
+  thief: "Play the thief",
+  duel: "You vs VajrAI",
+};
+const VIEWS = { ...MAIN, ...SIMULATIONS };
+
+// The guided demo: what to show, and one line to say about it.
+const TOUR = [
+  ["live", "These are real payments on the Bitcoin network, this second. Open any dot, then look it up on the public ledger to confirm it exists."],
+  ["live", "Now a known crime: press Colonial Pipeline ransom. We fetch it from the ledger and recognise who received the money."],
+  ["cases", "Anything serious is saved here by itself. An analyst reads the reasons, then marks it suspicious or clears it."],
+  ["cards", "Real card payments from European cardholders, where the truth is known. Drag the yellow line to trade missed frauds against false alarms."],
+  ["proof", "What we measured, including a model we rejected because it stopped working when criminals changed their habits."],
+  ["terrain", "One simulation, to show how the card model thinks: change a payment and watch its risk move."],
+];
+
+const readView = () => {
+  const name = window.location.hash.replace(/^#\/?/, "");
+  return VIEWS[name] ? name : "live";
+};
+
+// A native <dialog>: it traps focus and closes with Esc by itself.
+function Dialog({ className, onClose, label, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el.open) el.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref} className={className} aria-label={label}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+function Finder({ commands, onClose }) {
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const q = query.trim().toLowerCase();
+  const found = commands.filter((c) => `${c.name} ${c.hint || ""}`.toLowerCase().includes(q)).slice(0, 9);
+  const run = (c) => {
+    onClose();
+    c.run();
+  };
+  return (
+    <Dialog className="finder" label="Find" onClose={onClose}>
+      <input
+        autoFocus aria-label="Find a screen, an action or a case" placeholder="Find a screen, an action or a case"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            setIndex((i) => (i + step + found.length) % Math.max(1, found.length));
+          }
+          if (e.key === "Enter" && found[index]) run(found[index]);
+        }}
+      />
+      <ul>
+        {found.map((c, i) => (
+          <li key={c.name}>
+            <button type="button" className={i === index ? "on" : ""} onMouseEnter={() => setIndex(i)} onClick={() => run(c)}>
+              {c.name}<small>{c.hint}</small>
+            </button>
+          </li>
+        ))}
+        {!found.length && <li className="empty">Nothing found.</li>}
+      </ul>
+    </Dialog>
+  );
+}
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("triage"); // "triage" | "studio"
-  const [alerts, setAlerts] = useState([]);
-  const [usingMock, setUsingMock] = useState(false);
+  const [view, setView] = useState(readView);
+  const [cases, setCases] = useState([]);
+  const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [drawer, setDrawer] = useState(null);
+  const [scoring, setScoring] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [tour, setTour] = useState(-1);
+  const [lab, setLab] = useState(START);
+  const [labSource, setLabSource] = useState("");
+  const [file, setFile] = useState(null); // a real payment or address
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState("");
+  const [desk, setDesk] = useState("live");
+  const live = useLive(view === "live");
+  const replay = useReplay(view === "storm" && !drawer);
 
-  const [includeLow, setIncludeLow] = useState(false);
-  const [pendingOnly, setPendingOnly] = useState(false);
-  const [search, setSearch] = useState("");
-  const [riskLevel, setRiskLevel] = useState("All");
-  const [actionFilter, setActionFilter] = useState("All");
-  const [sortBy, setSortBy] = useState("newest");
+  const check = useCallback((query) => {
+    setChecking(true);
+    setCheckError("");
+    checkLedger(query)
+      .then((found) => {
+        setFile(found);
+        document.querySelector(".drawer")?.scrollTo(0, 0);
+      })
+      .catch((err) => setCheckError(errorText(err)))
+      .finally(() => setChecking(false));
+  }, []);
 
-  const fetchAlerts = useCallback((showLow, onlyPending) => {
-    setLoading(true);
-    const params = { include_low: showLow, limit: 100 };
-    if (onlyPending) {
-      params.reviewed = false;
-    }
-    getAlerts(params)
-      .then((data) => {
-        setAlerts(data);
-        setUsingMock(false);
-      })
-      .catch(() => {
-        const mockData = sampleAlerts.filter(
-          (a) => (showLow || a.risk_level !== "Low") && (!onlyPending || !a.review_label)
-        );
-        setAlerts(mockData);
-        setUsingMock(true);
-      })
-      .finally(() => setLoading(false));
+  const go = useCallback((name) => {
+    window.location.hash = `/${name}`;
   }, []);
 
   useEffect(() => {
-    fetchAlerts(includeLow, pendingOnly);
-  }, [fetchAlerts, includeLow, pendingOnly]);
+    const onHash = () => {
+      setView(readView());
+      setDrawer(null);
+      setFile(null);
+      setCheckError("");
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
-  const filteredAlerts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const list = alerts.filter((alert) => {
-      if (pendingOnly && alert.review_label) return false;
-      if (riskLevel !== "All" && alert.risk_level !== riskLevel) return false;
-      if (actionFilter !== "All" && alert.action !== actionFilter) return false;
-      if (query) {
-        const haystack = [alert.transaction_id, alert.account_id, alert.receiver_id]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(query)) return false;
+  // On a phone the menu scrolls sideways: keep the current screen in sight.
+  useEffect(() => {
+    document.querySelector(".topbar [aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [view]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setFinding(true);
       }
-      return true;
-    });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-    if (sortBy === "risk_desc") {
-      return [...list].sort((a, b) => b.risk_score - a.risk_score);
+  const loadCases = useCallback(() => {
+    setLoading(true);
+    return getAlerts({ include_low: true, limit: 500 })
+      .then((rows) => {
+        setCases(rows);
+        setOffline(false);
+      })
+      .catch(() => {
+        setOffline(true);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    loadCases();
+  }, [loadCases]);
+  // The server may start after this page was opened: keep trying.
+  const retryReplay = useRef(null);
+  retryReplay.current = replay.error ? replay.retry : null;
+  useEffect(() => {
+    if (!offline) return undefined;
+    const timer = setInterval(() => {
+      loadCases();
+      retryReplay.current?.();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [offline, loadCases]);
+
+  const openTerrain = useCallback((item) => {
+    const show = (input) => {
+      setLab(input);
+      setLabSource(`${item.transaction_id || item.id}, ${money(item.amount)}`);
+      setDrawer(null);
+      go("terrain");
+    };
+    // A replayed payment carries all its inputs. For a saved case the server
+    // rebuilds them, so the terrain shows the same score as the case file.
+    if (!item.transaction_id) show(toLabInput(item));
+    else getLabInput(item.transaction_id).then(show).catch(() => show(toLabInput(item)));
+  }, [go]);
+
+  const setTourStep = (step) => {
+    if (step < 0 || step >= TOUR.length) {
+      setTour(-1);
+      return;
     }
-    if (sortBy === "amount_desc") {
-      return [...list].sort((a, b) => b.amount - a.amount);
-    }
-    return list;
-  }, [alerts, pendingOnly, search, riskLevel, actionFilter, sortBy]);
-
-  const stats = useMemo(() => {
-    const count = alerts.length;
-    const levelCounts = { Critical: 0, High: 0, Medium: 0, Low: 0 };
-    let riskSum = 0;
-    let totalAmount = 0;
-
-    for (const a of alerts) {
-      if (levelCounts[a.risk_level] !== undefined) {
-        levelCounts[a.risk_level] += 1;
-      }
-      riskSum += Number(a.risk_score || 0);
-      totalAmount += Number(a.amount || 0);
-    }
-
-    const highOrCritical = levelCounts.High + levelCounts.Critical;
-    const avgRisk = count > 0 ? riskSum / count : 0;
-    const highShare = count > 0 ? Math.round((highOrCritical / count) * 100) : 0;
-
-    return { count, levelCounts, highOrCritical, highShare, avgRisk, totalAmount };
-  }, [alerts]);
-
-  const handleClearFilters = () => {
-    setSearch("");
-    setRiskLevel("All");
-    setActionFilter("All");
-    setSortBy("newest");
-    setIncludeLow(false);
-    setPendingOnly(false);
+    setTour(step);
+    go(TOUR[step][0]);
   };
 
-  const handleFeedbackSaved = (transactionId, label, reviewedAt) => {
-    setAlerts((prev) =>
-      prev.map((a) =>
-        a.transaction_id === transactionId
-          ? { ...a, review_label: label, reviewed_at: reviewedAt }
-          : a
-      )
-    );
-    setSelected((prev) =>
-      prev && prev.transaction_id === transactionId
-        ? { ...prev, review_label: label, reviewed_at: reviewedAt }
-        : prev
-    );
-  };
+  const commands = useMemo(() => [
+    ...Object.entries(VIEWS).map(([key, name]) => ({ name, hint: "Screen", run: () => go(key) })),
+    { name: "Score a card payment", hint: "Action", run: () => { setDesk("cards"); go("cases"); setScoring(true); } },
+    { name: "Restart the replay map", hint: "Action", run: () => { go("storm"); replay.restart(); } },
+    { name: "Start the guided demo", hint: "Action", run: () => setTourStep(0) },
+    ...cases.map((c) => ({
+      name: c.transaction_id,
+      hint: `${money(c.amount)}, ${c.risk_level}, ${c.account_id}`,
+      run: () => { setDesk("cards"); setSelectedId(c.transaction_id); go("cases"); },
+    })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [cases, go, replay.restart]);
 
   return (
-    <div className="min-h-screen text-slate-100">
-      {/* Top Navigation Command Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#060A14]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-blue-500 to-cyan-400 shadow-lg shadow-cyan-500/20">
-                <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.1">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-lg font-extrabold tracking-tight text-white">
-                    VajrAI
-                  </h1>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      usingMock
-                        ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/30"
-                        : "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30"
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        usingMock ? "bg-amber-400" : "animate-pulse bg-emerald-400"
-                      }`}
-                    />
-                    {usingMock ? "Mock Mode" : "Live Engine"}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Dynamic Fraud Risk Intelligence
-                </p>
-              </div>
-            </div>
-
-            {/* Segmented Workspace Tabs */}
-            <nav className="hidden items-center rounded-xl border border-slate-800 bg-slate-900/90 p-1 sm:flex">
-              <button
-                type="button"
-                onClick={() => setActiveTab("triage")}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  activeTab === "triage"
-                    ? "bg-slate-800 text-white shadow-sm"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                <span>Alerts Triage</span>
-                <span className="rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] tabular-nums text-cyan-300">
-                  {stats.count}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("studio")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  activeTab === "studio"
-                    ? "bg-slate-800 text-white shadow-sm"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                <span>Scoring Studio</span>
-              </button>
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {activeTab === "triage" ? (
-              <button
-                type="button"
-                onClick={() => setActiveTab("studio")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-cyan-500/15 transition hover:brightness-110"
-              >
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                Score Transaction
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setActiveTab("triage")}
-                className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
-              >
-                ← Back to Queue
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => fetchAlerts(includeLow, pendingOnly)}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-60"
-            >
-              <svg
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin text-cyan-400" : ""}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"
-                />
-              </svg>
-              {loading ? "Syncing" : "Refresh"}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Tab Bar */}
-        <div className="flex border-t border-slate-800/70 px-4 py-2 sm:hidden">
-          <button
-            type="button"
-            onClick={() => setActiveTab("triage")}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
-              activeTab === "triage" ? "bg-slate-800 text-white" : "text-slate-400"
-            }`}
+    <div className={`app ${tour >= 0 ? "touring" : ""}`}>
+      <header className="topbar">
+        <a className="brand" href="#/live" aria-label="VajrAI, go to live payments">
+          <img src="/vajra.svg" alt="" width="34" height="34" />
+          <span>VajrAI</span>
+          <span className="brand-hindi" lang="hi" title="Vajra: the thunderbolt">वज्र</span>
+        </a>
+        <nav aria-label="Screens">
+          {Object.entries(MAIN).map(([key, name]) => (
+            <a key={key} href={`#/${key}`} aria-current={view === key ? "page" : undefined}>{name}</a>
+          ))}
+          <select
+            className={`simulations ${SIMULATIONS[view] ? "on" : ""}`} aria-label="Simulations"
+            value={SIMULATIONS[view] ? view : ""} onChange={(e) => go(e.target.value)}
           >
-            Alerts Triage ({stats.count})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("studio")}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
-              activeTab === "studio" ? "bg-slate-800 text-white" : "text-slate-400"
-            }`}
-          >
-            Scoring Studio
-          </button>
+            <option value="" disabled>Simulations</option>
+            {Object.entries(SIMULATIONS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select>
+        </nav>
+        <div className="row topbar-tools">
+          <button type="button" className="btn ghost small" onClick={() => setFinding(true)}>Find <kbd>Ctrl K</kbd></button>
+          <button type="button" className="btn bolt small" onClick={() => setTourStep(0)}>Guided demo</button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        {usingMock && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-            <svg className="h-4 w-4 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-            </svg>
-            <span>
-              Backend not reachable at <span className="font-mono font-semibold">localhost:8000</span> — displaying sample alerts from <span className="font-mono font-semibold">sampleAlerts.json</span>.
-            </span>
-          </div>
+      <main key={view}>
+        {view === "live" && (
+          <Live live={live} onOpen={setFile} onCheck={check} checking={checking} checkError={file ? "" : checkError} />
         )}
-
-        {activeTab === "triage" ? (
-          <>
-            {/* Executive KPI Strip */}
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Active Queue
-                  </p>
-                  <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                    {includeLow ? "All Risks" : "Flagged"}
-                  </span>
-                </div>
-                <p className="mt-2.5 text-3xl font-extrabold tracking-tight tabular-nums text-white">
-                  {stats.count}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {stats.levelCounts.Medium} Medium · {stats.levelCounts.Low} Low
-                </p>
-              </div>
-
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Critical &amp; High
-                  </p>
-                  <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
-                    {stats.highShare}% share
-                  </span>
-                </div>
-                <p className="mt-2.5 text-3xl font-extrabold tracking-tight tabular-nums text-rose-400">
-                  {stats.highOrCritical}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {stats.levelCounts.Critical} Critical · {stats.levelCounts.High} High
-                </p>
-              </div>
-
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Mean Risk Index
-                  </p>
-                  <span className="text-xs font-mono text-slate-500">/ 100</span>
-                </div>
-                <p className="mt-2.5 text-3xl font-extrabold tracking-tight tabular-nums text-white">
-                  {stats.avgRisk.toFixed(1)}
-                </p>
-                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-500"
-                    style={{ width: `${Math.min(100, stats.avgRisk)}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Flagged Exposure
-                  </p>
-                  <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300">
-                    Volume
-                  </span>
-                </div>
-                <p className="mt-2.5 text-3xl font-extrabold tracking-tight tabular-nums text-white">
-                  {formatAmount(stats.totalAmount)}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  Cumulative queued transaction value
-                </p>
-              </div>
-            </section>
-
-            <section>
-              <AlertsFilters
-                search={search}
-                onSearchChange={setSearch}
-                riskLevel={riskLevel}
-                onRiskLevelChange={setRiskLevel}
-                actionFilter={actionFilter}
-                onActionFilterChange={setActionFilter}
-                sortBy={sortBy}
-                onSortByChange={setSortBy}
-                includeLow={includeLow}
-                onIncludeLowChange={setIncludeLow}
-                pendingOnly={pendingOnly}
-                onPendingOnlyChange={setPendingOnly}
-                onClear={handleClearFilters}
-                levelCounts={stats.levelCounts}
-                filteredCount={filteredAlerts.length}
-                totalCount={alerts.length}
-              />
-
-              <AlertsTable
-                alerts={filteredAlerts}
-                totalCount={alerts.length}
-                onSelect={setSelected}
-              />
-            </section>
-          </>
-        ) : (
-          <TransactionForm
-            includeLow={includeLow}
-            onScored={() => fetchAlerts(includeLow, pendingOnly)}
-            onViewAlerts={() => setActiveTab("triage")}
-            onEnableLowAndView={() => {
-              setIncludeLow(true);
-              setActiveTab("triage");
+        {view === "cards" && <RealCards />}
+        {view === "storm" && <Storm replay={replay} onOpen={setDrawer} onNavigate={go} />}
+        {view === "cases" && (
+          <Cases
+            desk={desk} setDesk={setDesk} onCheck={check}
+            cases={cases} offline={offline} loading={loading} selectedId={selectedId}
+            onSelect={setSelectedId} onScore={() => setScoring(true)} onTerrain={openTerrain} onReload={loadCases}
+            onReviewed={(id, label, note) => {
+              setSelectedId(id);
+              setCases((list) => list.map((c) =>
+                (c.transaction_id === id ? { ...c, review_label: label, review_note: note } : c)));
             }}
           />
         )}
-
-        {selected && (
-          <DetailModal
-            alert={selected}
-            onClose={() => setSelected(null)}
-            onFeedbackSaved={handleFeedbackSaved}
-          />
-        )}
+        {view === "terrain" && <Terrain input={lab} setInput={setLab} source={labSource} />}
+        {view === "thief" && <Thief />}
+        {view === "duel" && <Duel onOpen={setDrawer} />}
+        {view === "proof" && <Proof info={replay.info} error={replay.error} retry={replay.retry} />}
       </main>
+
+      {SIMULATIONS[view] && view !== "storm" && (
+        <p className="simulated">A simulation: it uses Sparkov, a simulated card dataset.</p>
+      )}
+
+      {file && (
+        <Dialog className="drawer" label="Payment file" onClose={() => setFile(null)}>
+          {checking && <p className="drawer-note" role="status">Asking the public ledger…</p>}
+          {checkError && <p className="drawer-note" role="alert">{checkError}</p>}
+          {file.kind === "address"
+            ? <AddressFile item={file} onCheck={check} onClose={() => setFile(null)} />
+            : <LiveFile key={file.txid} item={file} onCheck={check} onClose={() => setFile(null)} />}
+        </Dialog>
+      )}
+      {drawer && (
+        <Dialog className="drawer" label="Case file" onClose={() => setDrawer(null)}>
+          <CaseFile item={drawer} onTerrain={openTerrain} onClose={() => setDrawer(null)} />
+        </Dialog>
+      )}
+      {scoring && (
+        <Dialog className="modal" label="Score a payment" onClose={() => setScoring(false)}>
+          <ScoreForm
+            onClose={() => setScoring(false)}
+            onScored={(result) => {
+              setScoring(false);
+              setSelectedId(result.transaction_id);
+              loadCases();
+            }}
+          />
+        </Dialog>
+      )}
+      {finding && <Finder commands={commands} onClose={() => setFinding(false)} />}
+
+      {tour >= 0 && (
+        <aside className="tour" aria-label="Guided demo">
+          <p><b>{tour + 1} of {TOUR.length}, {VIEWS[TOUR[tour][0]]}</b>{TOUR[tour][1]}</p>
+          <div className="row">
+            <button type="button" className="btn ghost small" onClick={() => setTour(-1)}>End</button>
+            {tour > 0 && <button type="button" className="btn ghost small" onClick={() => setTourStep(tour - 1)}>Back</button>}
+            <button type="button" className="btn bolt small" onClick={() => setTourStep(tour + 1)}>
+              {tour === TOUR.length - 1 ? "Finish" : "Next"}
+            </button>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

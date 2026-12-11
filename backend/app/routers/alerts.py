@@ -20,11 +20,10 @@ ALL_LEVELS = ["Low", "Medium", "High", "Critical"]
 @router.get("/alerts", response_model=List[AlertOut])
 def list_alerts(
     include_low: bool = Query(False, description="Also return Low risk transactions"),
-    reviewed: Optional[bool] = Query(
-        None,
-        description="Filter by review status: true for reviewed, false for pending",
-    ),
     limit: int = Query(50, ge=1, le=500),
+    reviewed: Optional[bool] = Query(
+        None, description="true: only reviewed, false: only waiting for review"
+    ),
 ):
     levels = ALL_LEVELS if include_low else ALL_LEVELS[1:]
-    return database.get_alerts(levels, limit, reviewed=reviewed)
+    return database.get_alerts(levels, limit, reviewed)

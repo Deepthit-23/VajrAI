@@ -9,6 +9,13 @@ Interactive docs (Swagger UI): `http://localhost:8000/docs`
 | GET    | `/alerts`         | List recent flagged transactions             |
 | POST   | `/feedback`       | Save an analyst's fraud / genuine decision   |
 | GET    | `/graph/{account_id}` | Account's transaction network          |
+| POST   | `/simulate`       | Score an imagined payment; nothing is saved  |
+| POST   | `/terrain`        | Risk for every hour and 26 amounts           |
+| GET    | `/lab-input/{transaction_id}` | `/simulate` input that reproduces a saved case |
+| POST   | `/attack`         | Score a series of payments on one stolen card |
+| GET    | `/replay`         | Test-set results and map points              |
+| GET    | `/replay/stream`  | Held-out test payments, scored on request    |
+| GET    | `/replay/duel`    | Random test payments for "You vs VajrAI"     |
 
 Health check (outside `/api/v1`): `GET http://localhost:8000/` returns
 `{"status": "ok", "docs": "/docs"}`.
@@ -152,8 +159,8 @@ Query parameters:
 | Name          | Default | Description                              |
 |---------------|---------|------------------------------------------|
 | `include_low` | `false` | Also include Low-risk (auto-approved) rows |
-| `reviewed`    | omitted | `true` for reviewed only, `false` for pending only; omit for both |
 | `limit`       | `50`    | Max rows to return (1–500)               |
+| `reviewed`    | (none)  | `true`: only reviewed, `false`: only waiting for review |
 
 Rows are returned newest first. A `limit` outside 1–500 returns `422`.
 
@@ -175,17 +182,19 @@ Rows are returned newest first. A `limit` outside 1–500 returns `422`.
       { "feature": "amount", "value": 1250.0, "impact": 4.566 },
       { "feature": "hour", "value": 2, "impact": 0.682 },
       { "feature": "time_delta_seconds", "value": 2592000.0, "impact": -0.671 }
-    ],
-    "review_label": "fraud",
-    "reviewed_at": "2026-10-05 02:20:11"
+    ]
   }
 ]
 ```
 
 `top_drivers` is the same list `/predict-fraud` returned for that
 transaction (see above). It is `[]` for transactions scored before drivers
-were saved. `review_label` (`"fraud"`, `"genuine"`, or `null`) and `reviewed_at`
-reflect the latest feedback saved for that transaction.
+were saved.
+
+Each row also has `scores` (`M`, `B`, `S`, `G`), `merchant_category`,
+`timestamp`, `customer_age`, and the analyst's latest decision:
+`review_label` (`"fraud"`, `"genuine"` or `null`), `review_note` and
+`reviewed_at`.
 
 ---
 
@@ -258,3 +267,82 @@ the accounts that sent money to or received money from this account;
 `depth=2` also includes their neighbours. `depth` outside 1–2 returns `422`.
 
 Frontend: `getGraph(accountId, depth)` in `frontend/src/api/client.js`.
+
+---
+
+## Scoring without saving
+
+These use the same models and risk rules as `/predict-fraud` but never write to
+the database and never call the LLM.
+
+### POST `/simulate`
+
+```json
+{
+  "amount": 980, "hour": 23, "day_of_week": 2, "merchant_category": "shopping_net",
+  "customer_age": 58, "gender": "F", "city_pop": 42000, "distance_km": 75,
+  "usual_spend": 60, "payments_last_hour": 0, "minutes_since_last": 840, "graph_score": 0
+}
+```
+
+Only `amount`, `hour` and `merchant_category` are required. Returns `scores`,
+`risk_score`, `risk_level`, `action`, `top_drivers` and `flips`: for each input
+on its own, the closest value tried that changes the decision between held (High
+or Critical) and not held.
+
+### POST `/terrain`
+
+Same body. Returns `hours`, `amounts`, and `risk` / `level` as
+`[hour][amount]` grids.
+
+### GET `/lab-input/{transaction_id}`
+
+The `/simulate` body that gives a saved transaction's score again. `404` if unknown.
+
+### POST `/attack`
+
+```json
+{ "start_hour": 23, "payments": [{ "amount": 600, "merchant_category": "misc_net", "minutes_after": 5 }] }
+```
+
+1 to 8 payments, scored in order on a made-up card; each attempt joins the card's
+history. Returns `steps` (with `outcome`: `paid`, `otp`, `held` or `frozen`),
+`stolen`, `frozen` and `usual_spend`. Scoring stops when the card is frozen.
+
+---
+
+## Test-data replay
+
+Held-out test payments with their true label (`is_fraud`), from
+`data/replay/replay_pack.json`. Scores are computed on request. All three return
+`503` if the file is missing (`python -m scripts.build_replay`).
+
+- GET `/replay`: results on the full test set (`summary`, `by_category`, `curve`)
+  and the map points (`dots`)
+- GET `/replay/stream?offset=0&limit=25`: the next payments in time order (`limit` 1–100)
+- GET `/replay/duel?rounds=8`: random payments, about half fraud (`rounds` 2–20)
+
+---
+
+## Real Bitcoin payments
+
+- GET `/live?after=0`: payments seen since number `after` (`items`, newest 300),
+  `status` (`connecting`, `live`, `recording`, `offline`), totals and prices. The
+  first call starts the feed. `503` if `scripts.build_bitcoin_baseline` was not run.
+- POST `/live/source` `{"source": "live" | "recording"}`
+- GET `/live/check?q=...`: a payment ID, an address, or a link containing one.
+  Returns `kind` (`payment` or `address`) and the result. `422` not an ID, `404`
+  not on the ledger, `502` ledger did not answer.
+- GET `/live/examples`: known ransom payments
+- GET `/live/cases?limit=200`: saved payments with `review_label`
+  (`suspicious`, `cleared` or `null`) and `review_note`
+- POST `/live/review` `{"txid": "...", "label": "suspicious", "note": "optional"}`
+
+Each payment has `risk_score`, `risk_level`, `reasons` (`points`, `title`, `detail`),
+`watchlist_hits`, `senders`, `receivers`, `btc`, `usd` and `inr`.
+
+## Real card payments
+
+- GET `/cards`: test results (`summary`, `curve` per alarm line) and the payments on the chart
+- GET `/cards/{id}`: one payment with its SHAP drivers
+- GET `/cards/decay`: how the rejected Bitcoin model did in each period

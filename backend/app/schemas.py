@@ -123,7 +123,13 @@ class AlertOut(BaseModel):
     summary: str
     created_at: str
     top_drivers: List[Driver] = []
+    scores: Optional[ComponentScores] = None
+    merchant_category: Optional[str] = None
+    timestamp: Optional[str] = None
+    customer_age: Optional[int] = None
+    # The analyst's latest decision; None while the alert is waiting for review.
     review_label: Optional[Literal["fraud", "genuine"]] = None
+    review_note: Optional[str] = None
     reviewed_at: Optional[str] = None
 
 
@@ -147,3 +153,37 @@ class GraphOut(BaseModel):
     account_id: str
     nodes: List[GraphNode]
     edges: List[GraphEdge]
+
+
+# --- Lab: scoring without saving (ml/lab.py) --------------------------------
+
+class LabInput(BaseModel):
+    """
+    One imagined payment. The history values are given directly instead of
+    being read from the database, so nothing has to be stored to try an idea.
+    """
+    amount: float = Field(..., gt=0, le=50000)
+    hour: int = Field(..., ge=0, le=23)
+    day_of_week: int = Field(2, ge=0, le=6, description="0 = Monday")
+    merchant_category: MerchantCategory
+    customer_age: int = Field(35, ge=0, le=120)
+    gender: Literal["M", "F"] = "F"
+    city_pop: int = Field(50000, ge=0)
+    distance_km: float = Field(75, ge=0, le=21000)
+    usual_spend: float = Field(70, gt=0, description="Average payment over the last 30 days")
+    payments_last_hour: int = Field(0, ge=0, le=50, description="Before this one")
+    minutes_since_last: float = Field(600, ge=0, le=43200)
+    graph_score: float = Field(0, ge=0, le=100, description="G; 0 = unknown receiver")
+
+
+class AttackPayment(BaseModel):
+    """One payment a thief tries on the stolen card."""
+    amount: float = Field(..., gt=0, le=50000)
+    merchant_category: MerchantCategory
+    minutes_after: int = Field(5, ge=1, le=720, description="Minutes after the previous attempt")
+
+
+class AttackIn(BaseModel):
+    """A whole attack so far. The server re-scores it from the start each time."""
+    start_hour: int = Field(..., ge=0, le=23)
+    payments: List[AttackPayment] = Field(..., min_length=1, max_length=8)

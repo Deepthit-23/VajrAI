@@ -27,6 +27,9 @@ models/*.pkl
 models/*.json
 models/*.joblib
 models/previous/
+# Small, and the dashboard needs them
+!models/bitcoin_baseline.joblib
+!models/real_cards_xgb.json
 
 # ---------- Databases ----------
 *.db

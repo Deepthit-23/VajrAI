@@ -62,14 +62,83 @@ review. The first version (0.40/0.25/0.20/0.15, no overrides) reached only
  scripts/retrain.py  → retrains models with analyst labels
 ```
 
-> All ML functions are currently **stubs** returning realistic mock data, so
-> the full pipeline runs end to end before any real model is trained.
-> Search for `TODO` to find what each role needs to implement.
+The models are trained and every score on the dashboard comes from them.
+(`ml/explain.py` and `ml/models.py` keep a simple fallback that is used only if
+the files in `models/` are missing.)
+
+## The dashboard
+
+| Screen | What it does |
+|--------|--------------|
+| **Live payments** | Real Bitcoin payments, scored within a second of being broadcast. Any payment ID or address can be pasted in and checked, including known ransom payments |
+| **Review desk** | Real payments that reached High or Critical, saved for an analyst to mark suspicious or clear. A second tab holds card payments entered in the form |
+| **Real card test** | 56,746 real card payments with the bank's answer, and an alarm line you can drag |
+| **Evidence** | Results of the three tests, and the limits |
+| **Simulations** | Replay map, Risk terrain, Play the thief, You vs VajrAI. These use Sparkov, a simulated dataset, and say so |
+
+**Guided demo** (top right) walks through the main screens with a line to say for
+each. `Ctrl K` finds any screen, action or case.
+
+### What is real and what is simulated
+
+| Part | Data | Result |
+|------|------|--------|
+| Live payments | Every payment blockchain.info announces, right now | No true answer exists yet, so no accuracy is claimed |
+| Real card test | 284,807 payments by European cardholders, September 2013 | 52 of 74 frauds held, 2 false alarms in 56,672 genuine payments (PR-AUC 0.79) |
+| Bitcoin model test | 46,564 labelled payments (Elliptic++) | Caught 1,252 of 1,505 in the first 13 later periods, then 3 of 169. Rejected |
+| Card form, simulations | Sparkov (simulated) | 84.2% of frauds held |
+
+### How a live payment is scored (`ml/bitcoin.py`)
+
+Points are added up and every reason is shown:
+
+- **Watchlist**: sender or receiver is on the US Treasury (OFAC) list or the
+  Ransomwhere list: 100 points. Only this can make a payment Critical.
+- **One step back**: the sender was funded by a listed address: 70 points
+  (only when a payment is looked up, not in the live feed).
+- **Unusual**: an Isolation Forest trained on 31,600 payments from last week's
+  blocks: up to 35 points.
+- **Patterns**: very large, mixing, splitting, gathering, fast chains, bursts.
+
+On a block kept out of training (3,166 payments), 132 reached Medium and 3
+reached High. The point values are our judgement, not learned from labels.
+
+Rebuild the data (the first takes about 2 minutes; run it before a demo so
+that "last week" is true):
+
+```bash
+python -m scripts.build_bitcoin_baseline   # recent blocks, watchlists, prices
+python -m scripts.record_live_feed 6       # recording for demos without internet
+python -m scripts.train_real_cards         # needs data/raw/real/creditcard.csv
+python -m scripts.measure_bitcoin_decay    # needs the Elliptic++ files
+```
+
+The last two explain at the top of the file where to download their data.
+
+### Simulations
+
+Replay, terrain, thief and duel never write to the database. The replay data
+is in `data/replay/replay_pack.json`: a random sample with a fixed seed, not
+filtered by whether the model was right, with extra fraud added (1 in 5 instead
+of 1 in 259). To rebuild it (about 8 minutes, needs `data/raw/`):
+
+```bash
+python -m scripts.build_replay
+```
 
 ## Limitations
 
 Know these for the demo and the viva:
 
+- **A live score is not proof of a crime.** It means "look at this". Exchanges
+  also split and gather payments.
+- **Watchlists only know known criminals.** A new address is on no list.
+- **The live feed depends on free public services** (blockchain.info and
+  blockstream.info). Without internet, the page offers a recording.
+- **The real card data is small and old**: two days in 2013, 74 frauds in the
+  test. 28 of its columns were disguised by the bank, so reasons read "V14".
+- **The card form uses the Sparkov model**, because the real card data has no
+  shops, places or accounts to type in. The points below are about that model.
 - **Synthetic dataset.** The models are trained on Sparkov, a simulated credit
   card dataset. Very high XGBoost scores (test PR-AUC 0.92) are partly because
   simulated fraud follows simple patterns.
@@ -96,9 +165,9 @@ Know these for the demo and the viva:
 
 ```
 backend/app/     FastAPI app, schemas, SQLite, routers
-ml/              features, models, graph, risk, explain, train
-scripts/         retraining script
-data/            raw/ and processed/ datasets (not committed)
+ml/              features, models, graph, risk, explain, lab, train
+scripts/         retraining, risk tuning, replay data
+data/            raw/ and processed/ datasets (not committed); live/, evidence/, replay/ (committed)
 models/          trained model files (not committed)
 notebooks/       exploration notebooks
 tests/           contract tests + API tests
@@ -151,8 +220,8 @@ npm install
 npm run dev
 ```
 
-If the backend is not running, the dashboard falls back to
-`frontend/src/mock/sampleAlerts.json`.
+If the backend is not running, the dashboard says so and reconnects by itself.
+The backend takes about 15 seconds to start.
 
 ## Role ownership
 

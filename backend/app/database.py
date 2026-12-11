@@ -131,6 +131,9 @@ def init_db() -> None:
         )
         # Databases created before these columns existed: add them.
         _add_column_if_missing(conn, "top_drivers_json", "TEXT")
+        _add_column_if_missing(conn, "transaction_json", "TEXT")
+        for score in ("score_m", "score_b", "score_s", "score_g"):
+            _add_column_if_missing(conn, score, "REAL")
         if _add_column_if_missing(conn, "txn_timestamp", "TEXT"):
             _backfill_txn_timestamps(conn)
 
@@ -157,9 +160,23 @@ def init_db() -> None:
             )
             """
         )
+        # Real Bitcoin payments kept for review (backend/app/live.py).
         conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_feedback_txn_id "
-            "ON feedback(transaction_id, id)"
+            """
+            CREATE TABLE IF NOT EXISTS live_payments (
+                txid         TEXT PRIMARY KEY,
+                risk_level   TEXT NOT NULL,
+                payment_json TEXT NOT NULL,   -- everything the case file shows
+                review_label TEXT CHECK (review_label IN ('suspicious', 'cleared')),
+                review_note  TEXT,
+                reviewed_at  TEXT,
+                created_at   TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        # /alerts looks up the latest decision for every row.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_feedback_txn ON feedback(transaction_id, id)"
         )
 
 
@@ -206,38 +223,30 @@ def _insert_prediction(transaction, scores, risk, summary, top_drivers) -> None:
         )
 
 
-def get_alerts(levels: list, limit: int = 50, reviewed: bool | None = None) -> list:
+def get_alerts(levels: list, limit: int = 50, reviewed: bool = None) -> list:
     """
-    Return the latest predictions whose risk level is in `levels`.
-
-    Joins the latest feedback row (highest feedback.id) per transaction so each
-    alert includes `review_label` ("fraud", "genuine", or None) and `reviewed_at`.
-    When `reviewed` is True/False, filter to reviewed or pending alerts only.
+    Return the latest predictions whose risk level is in `levels`, each with
+    the analyst's latest decision (review_label is None if not reviewed yet).
+    `reviewed` True / False keeps only reviewed / unreviewed rows.
     """
     placeholders = ", ".join("?" for _ in levels)
-    where_clauses = [f"p.risk_level IN ({placeholders})"]
-    if reviewed is True:
-        where_clauses.append("f.id IS NOT NULL")
-    elif reviewed is False:
-        where_clauses.append("f.id IS NULL")
-    where_sql = " AND ".join(where_clauses)
-
+    review_filter = {
+        None: "", True: "AND f.label IS NOT NULL", False: "AND f.label IS NULL",
+    }[reviewed]
     with get_connection() as conn:
         rows = conn.execute(
             f"""
             SELECT p.transaction_id, p.account_id, p.receiver_id, p.amount,
                    p.risk_score, p.risk_level, p.action, p.summary, p.created_at,
-                   p.top_drivers_json,
-                   f.label AS review_label,
+                   p.score_m, p.score_b, p.score_s, p.score_g,
+                   p.top_drivers_json, p.transaction_json,
+                   f.label AS review_label, f.analyst_note AS review_note,
                    f.created_at AS reviewed_at
             FROM predictions p
-            LEFT JOIN feedback f
-              ON f.id = (
-                  SELECT MAX(f2.id)
-                  FROM feedback f2
-                  WHERE f2.transaction_id = p.transaction_id
-              )
-            WHERE {where_sql}
+            LEFT JOIN feedback f ON f.id = (
+                SELECT MAX(id) FROM feedback WHERE transaction_id = p.transaction_id
+            )
+            WHERE p.risk_level IN ({placeholders}) {review_filter}
             ORDER BY p.id DESC
             LIMIT ?
             """,
@@ -249,6 +258,11 @@ def get_alerts(levels: list, limit: int = 50, reviewed: bool | None = None) -> l
         alert = dict(row)
         # Rows saved before this column existed have NULL here.
         alert["top_drivers"] = json.loads(alert.pop("top_drivers_json") or "[]")
+        alert["scores"] = {k: alert.pop(f"score_{k.lower()}") or 0.0 for k in "MBSG"}
+        raw = json.loads(alert.pop("transaction_json") or "{}")
+        alert["merchant_category"] = raw.get("merchant_category")
+        alert["timestamp"] = str(raw["timestamp"]) if raw.get("timestamp") else None
+        alert["customer_age"] = raw.get("customer_age")
         alerts.append(alert)
     return alerts
 
@@ -329,6 +343,18 @@ def prediction_exists(transaction_id: str) -> bool:
     return row is not None
 
 
+def get_transaction(transaction_id: str) -> dict | None:
+    """The raw transaction as it was sent, plus its saved G score."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT transaction_json, score_g FROM predictions WHERE transaction_id = ?",
+            (transaction_id,),
+        ).fetchone()
+    if row is None or not row["transaction_json"]:
+        return None
+    return {"raw": json.loads(row["transaction_json"]), "graph_score": row["score_g"] or 0.0}
+
+
 def save_feedback(transaction_id: str, label: str, analyst_note: str = None) -> None:
     """Store an analyst's fraud / genuine decision."""
     with get_connection() as conn:
@@ -336,3 +362,40 @@ def save_feedback(transaction_id: str, label: str, analyst_note: str = None) -> 
             "INSERT INTO feedback (transaction_id, label, analyst_note) VALUES (?, ?, ?)",
             (transaction_id, label, analyst_note),
         )
+
+
+# --- real Bitcoin payments -----------------------------------------------------
+
+def save_live_payment(item: dict) -> None:
+    """Keep a payment for review. The first copy wins, so decisions stay put."""
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO live_payments (txid, risk_level, payment_json) VALUES (?, ?, ?)",
+            (item["txid"], item["risk_level"], json.dumps(item)),
+        )
+
+
+def live_payment_exists(txid: str) -> bool:
+    with get_connection() as conn:
+        return conn.execute("SELECT 1 FROM live_payments WHERE txid = ?", (txid,)).fetchone() is not None
+
+
+def review_live_payment(txid: str, label: str, note: str | None) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE live_payments SET review_label = ?, review_note = ?, reviewed_at = CURRENT_TIMESTAMP "
+            "WHERE txid = ?",
+            (label, note, txid),
+        )
+
+
+def get_live_payments(limit: int) -> list:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM live_payments ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [
+        {**json.loads(r["payment_json"]), "review_label": r["review_label"],
+         "review_note": r["review_note"], "reviewed_at": r["reviewed_at"], "saved_at": r["created_at"]}
+        for r in rows
+    ]

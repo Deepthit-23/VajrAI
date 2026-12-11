@@ -1,0 +1,186 @@
+{
+ "train_payments": 26227,
+ "train_illicit": 2871,
+ "periods": [
+  {
+   "period": 30,
+   "illicit": 83,
+   "payments": 523,
+   "caught": 76,
+   "held": 77,
+   "pr_auc": 0.986,
+   "f1": 0.95
+  },
+  {
+   "period": 31,
+   "illicit": 106,
+   "payments": 682,
+   "caught": 66,
+   "held": 72,
+   "pr_auc": 0.934,
+   "f1": 0.742
+  },
+  {
+   "period": 32,
+   "illicit": 342,
+   "payments": 1312,
+   "caught": 278,
+   "held": 281,
+   "pr_auc": 0.995,
+   "f1": 0.892
+  },
+  {
+   "period": 33,
+   "illicit": 23,
+   "payments": 441,
+   "caught": 18,
+   "held": 18,
+   "pr_auc": 0.909,
+   "f1": 0.878
+  },
+  {
+   "period": 34,
+   "illicit": 37,
+   "payments": 514,
+   "caught": 34,
+   "held": 36,
+   "pr_auc": 0.99,
+   "f1": 0.932
+  },
+  {
+   "period": 35,
+   "illicit": 182,
+   "payments": 1332,
+   "caught": 175,
+   "held": 181,
+   "pr_auc": 0.99,
+   "f1": 0.964
+  },
+  {
+   "period": 36,
+   "illicit": 33,
+   "payments": 1596,
+   "caught": 31,
+   "held": 40,
+   "pr_auc": 0.97,
+   "f1": 0.849
+  },
+  {
+   "period": 37,
+   "illicit": 40,
+   "payments": 446,
+   "caught": 26,
+   "held": 26,
+   "pr_auc": 0.868,
+   "f1": 0.788
+  },
+  {
+   "period": 38,
+   "illicit": 111,
+   "payments": 747,
+   "caught": 99,
+   "held": 102,
+   "pr_auc": 0.954,
+   "f1": 0.93
+  },
+  {
+   "period": 39,
+   "illicit": 81,
+   "payments": 1151,
+   "caught": 74,
+   "held": 77,
+   "pr_auc": 0.951,
+   "f1": 0.937
+  },
+  {
+   "period": 40,
+   "illicit": 112,
+   "payments": 1208,
+   "caught": 75,
+   "held": 80,
+   "pr_auc": 0.764,
+   "f1": 0.781
+  },
+  {
+   "period": 41,
+   "illicit": 116,
+   "payments": 1127,
+   "caught": 110,
+   "held": 113,
+   "pr_auc": 0.965,
+   "f1": 0.961
+  },
+  {
+   "period": 42,
+   "illicit": 239,
+   "payments": 2142,
+   "caught": 190,
+   "held": 203,
+   "pr_auc": 0.888,
+   "f1": 0.86
+  },
+  {
+   "period": 43,
+   "illicit": 24,
+   "payments": 1327,
+   "caught": 0,
+   "held": 3,
+   "pr_auc": 0.041,
+   "f1": 0.0
+  },
+  {
+   "period": 44,
+   "illicit": 24,
+   "payments": 1578,
+   "caught": 1,
+   "held": 26,
+   "pr_auc": 0.031,
+   "f1": 0.04
+  },
+  {
+   "period": 45,
+   "illicit": 5,
+   "payments": 1198,
+   "caught": 0,
+   "held": 4,
+   "pr_auc": 0.008,
+   "f1": 0.0
+  },
+  {
+   "period": 46,
+   "illicit": 2,
+   "payments": 711,
+   "caught": 1,
+   "held": 10,
+   "pr_auc": 0.109,
+   "f1": 0.167
+  },
+  {
+   "period": 47,
+   "illicit": 22,
+   "payments": 836,
+   "caught": 0,
+   "held": 3,
+   "pr_auc": 0.038,
+   "f1": 0.0
+  },
+  {
+   "period": 48,
+   "illicit": 36,
+   "payments": 471,
+   "caught": 0,
+   "held": 2,
+   "pr_auc": 0.2,
+   "f1": 0.0
+  },
+  {
+   "period": 49,
+   "illicit": 56,
+   "payments": 476,
+   "caught": 1,
+   "held": 5,
+   "pr_auc": 0.216,
+   "f1": 0.033
+  }
+ ]
+}

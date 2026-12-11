@@ -1,0 +1,5 @@
+[
+  {"txid": "fc78327d4e46dac01dc313067b1ac7f274cdb3a07ea9f28f6f71473145f1b264", "title": "Colonial Pipeline ransom", "detail": "May 2021, paid to the DarkSide group"},
+  {"txid": "9467a41c9c966b0ff990b8b8753dd44f60d7e20ed299c15f77695c40f3df5d27", "title": "Change Healthcare ransom", "detail": "March 2024, linked to the BlackCat group"},
+  {"txid": "eb77bfaef115a15fcfe277627e5f7ae6e416bb192403fdc90447996b49b5c651", "title": "WannaCry victim payment", "detail": "May 2017, at the peak of the attack"}
+]

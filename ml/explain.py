@@ -12,6 +12,7 @@ import os
 
 from dotenv import load_dotenv
 import httpx
+import pandas as pd
 import shap
 
 from ml.models import _build_model_row, _load_artifacts
@@ -83,6 +84,25 @@ def get_shap_drivers(feature_dict: dict, top_n: int = 3) -> list:
     return ranked[:top_n]
 
 
+def get_shap_drivers_batch(feature_dicts: list, top_n: int = 5) -> list:
+    """get_shap_drivers() for many transactions at once (one SHAP call)."""
+    artifacts = _load_artifacts()
+    model, cols = artifacts.get("xgb_model"), artifacts.get("feature_cols")
+    if not feature_dicts:
+        return []
+    if model is None or not cols:
+        return [_stub_shap_drivers(f, top_n) for f in feature_dicts]
+
+    rows = [_build_model_row(f, cols) for f in feature_dicts]
+    values = _get_explainer(model).shap_values(pd.concat(rows, ignore_index=True))
+    result = []
+    for features, row, shap_row in zip(feature_dicts, rows, values):
+        drivers = _group_drivers(cols, shap_row, row, features)
+        drivers.sort(key=lambda d: abs(d["impact"]), reverse=True)
+        result.append([{**d, "impact": round(d["impact"], 3)} for d in drivers[:top_n]])
+    return result
+
+
 # Model columns that describe the same thing for an analyst. Their SHAP values
 # are added together (SHAP values are additive), so the chart shows one
 # "Merchant category" bar instead of e.g. "category_shopping_net = 0".
@@ -124,15 +144,15 @@ MAX_SUMMARY_CHARS = 600
 
 # Analyst-readable names for the drivers (see _group_drivers()).
 DRIVER_LABELS = {
-    "amount": "amount (USD)",
+    "amount": "amount",
     "merchant_category": "merchant category",
     "amount_to_avg_ratio_30d": "amount compared with the account's 30-day average",
     "txn_count_1h": "number of transactions from this account in the last hour",
-    "time_delta_seconds": "seconds since the account's previous transaction",
+    "time_delta_seconds": "time since the account's previous transaction",
     "is_night": "made at night (1 = yes)",
     "hour": "hour of the day",
     "day_of_week": "day of the week (0 = Monday)",
-    "distance_km": "distance between customer and merchant (km)",
+    "distance_km": "distance between customer and merchant",
     "age": "customer age",
     "city_pop": "population of the customer's city",
     "gender": "customer gender",
@@ -168,6 +188,21 @@ def _template_summary(drivers: list, scores: dict) -> str:
     )
 
 
+def _readable(feature: str, value) -> str:
+    """Driver values as an analyst would write them (the LLM repeats them as given)."""
+    if not isinstance(value, (int, float)):
+        return str(value).replace("_", " ")
+    if feature == "amount":
+        return f"${value:,.2f}"
+    if feature.startswith("amount_to_avg_ratio"):
+        return f"{value:.1f} times the average"
+    if feature == "time_delta_seconds":
+        return f"{value / 3600:.1f} hours" if value >= 3600 else f"{value / 60:.0f} minutes"
+    if feature == "distance_km":
+        return f"{value:.0f} km"
+    return f"{value:g}"
+
+
 def _build_prompt(drivers: list, scores: dict) -> str:
     """
     The facts the LLM may use: the top drivers, and which scores are high.
@@ -177,13 +212,13 @@ def _build_prompt(drivers: list, scores: dict) -> str:
     for d in drivers:
         label = DRIVER_LABELS.get(d["feature"], d["feature"].replace("_", " "))
         direction = "raised" if d["impact"] > 0 else "lowered"
-        lines.append(f"- {label} = {d['value']}: {direction} the fraud score")
+        lines.append(f"- {label} = {_readable(d['feature'], d['value'])}: {direction} the fraud score")
     if not drivers:
         lines.append("- none stood out")
 
     lines += ["", f"HIGH SCORES (0-100, {HIGH_SCORE} or more):"]
     high = [
-        f"- {name} = {scores[key]}"
+        f"- {name} = {scores[key]:.0f}"
         for key, name in SCORE_NAMES.items()
         if isinstance(scores.get(key), (int, float)) and scores[key] >= HIGH_SCORE
     ]

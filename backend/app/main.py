@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.database import init_db
-from backend.app.routers import alerts, feedback, graph, predict
+from backend.app.routers import alerts, cards, feedback, graph, lab, live, predict, replay
 
 
 @asynccontextmanager
@@ -43,6 +43,10 @@ app.include_router(predict.router, prefix=API_PREFIX, tags=["predict"])
 app.include_router(alerts.router, prefix=API_PREFIX, tags=["alerts"])
 app.include_router(feedback.router, prefix=API_PREFIX, tags=["feedback"])
 app.include_router(graph.router, prefix=API_PREFIX, tags=["graph"])
+app.include_router(replay.router, prefix=API_PREFIX, tags=["replay"])
+app.include_router(lab.router, prefix=API_PREFIX, tags=["lab"])
+app.include_router(live.router, prefix=API_PREFIX, tags=["live payments"])
+app.include_router(cards.router, prefix=API_PREFIX, tags=["real cards"])
 
 
 @app.get("/")
